@@ -1484,7 +1484,7 @@ class MessagesView extends React.Component {
   }
 
   handleQuoteClick(replyToSeq) {
-    const message = this.getOrCreateMessageRef(replyToSeq).current;
+    const message = this.getOrCreateMessageRef(replyToSeq)?.current;
     if (message) {
       message.scrollIntoView({block: "center", behavior: "smooth"});
       message.classList.add('flash');

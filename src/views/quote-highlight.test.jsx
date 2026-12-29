@@ -13,6 +13,17 @@ describe('quote highlight', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
+  it('reports an unresolved message when the ref is missing', () => {
+    const view = {getOrCreateMessageRef: () => null};
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      MessagesView.prototype.handleQuoteClick.call(view, 42);
+      expect(error).toHaveBeenCalledWith('Unresolved message ref', 42);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it.each(['unmount', 'reuse'])('clears the original highlight on ref %s', scenario => {
     const next = scenario === 'reuse' ? messageNode() : null;
     const original = messageNode();
