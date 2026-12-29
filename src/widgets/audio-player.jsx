@@ -232,7 +232,7 @@ class AudioPlayer extends React.PureComponent {
 
   handleSeek(e) {
     e.preventDefault();
-    if (e.target && this.props.duration) {
+    if (this.audioPlayer && e.target && this.props.duration) {
       const rect = e.target.getBoundingClientRect();
       const offset = (e.clientX - rect.left) / this.effectiveWidth * CANVAS_UPSCALING;
       this.audioPlayer.currentTime = this.props.duration * offset / 1000;
