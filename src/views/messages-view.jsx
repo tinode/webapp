@@ -1484,11 +1484,11 @@ class MessagesView extends React.Component {
   }
 
   handleQuoteClick(replyToSeq) {
-    const ref = this.getOrCreateMessageRef(replyToSeq);
-    if (ref && ref.current) {
-      ref.current.scrollIntoView({block: "center", behavior: "smooth"});
-      ref.current.classList.add('flash');
-      setTimeout(_ => {ref.current.classList.remove('flash')} , 1000);
+    const message = this.getOrCreateMessageRef(replyToSeq).current;
+    if (message) {
+      message.scrollIntoView({block: "center", behavior: "smooth"});
+      message.classList.add('flash');
+      setTimeout(() => message.classList.remove('flash'), 1000);
     } else {
       console.error("Unresolved message ref", replyToSeq);
     }
