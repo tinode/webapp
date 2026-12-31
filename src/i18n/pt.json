@@ -1962,5 +1962,12 @@
     "description": "Placeholder in group members input field",
     "missing": false,
     "obsolete": false
+  },
+  "session_replaced": {
+    "translation": "Você entrou nesta conta em outra aba. Esta aba agora está inativa.",
+    "defaultMessage": "You signed in to this account in another tab. This tab is now inactive.",
+    "description": "Notice shown in the previous tab after another tab signs in",
+    "missing": false,
+    "obsolete": false
   }
 }

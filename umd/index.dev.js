@@ -5530,6 +5530,7 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
     this.doLogin = this.doLogin.bind(this);
     this.handleLoginSuccessful = this.handleLoginSuccessful.bind(this);
     this.handleDisconnect = this.handleDisconnect.bind(this);
+    this.handleSessionReplaced = this.handleSessionReplaced.bind(this);
     this.tnMeMetaDesc = this.tnMeMetaDesc.bind(this);
     this.tnMeContactUpdate = this.tnMeContactUpdate.bind(this);
     this.tnMeSubsUpdated = this.tnMeSubsUpdated.bind(this);
@@ -5747,6 +5748,7 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
       this.tinode = TinodeWeb.tnSetup(this.state.serverAddress, this.state.secureConnection, this.state.transport, this.props.intl.locale, this.state.persist, resolve);
       this.tinode.onConnect = this.handleConnected;
       this.tinode.onDisconnect = this.handleDisconnect;
+      this.tinode.onSessionReplaced = this.handleSessionReplaced;
       this.tinode.onAutoreconnectIteration = this.handleAutoreconnectIteration;
       this.tinode.onInfoMessage = this.handleInfoMessage;
       this.tinode.onDataMessage = this.handleDataMessage;
@@ -5978,6 +5980,9 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
     this.setState(newState);
   }
   handleOnline(online) {
+    if (this.sessionReplaced) {
+      return;
+    }
     if (online) {
       this.handleError();
       clearInterval(this.reconnectCountdown);
@@ -6129,6 +6134,20 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
       count -= 1;
     }, 1000);
   }
+  handleSessionReplaced() {
+    this.sessionReplaced = true;
+    this.accounts.deselect();
+    this.resuming = null;
+    clearInterval(this.wakeUpTicker);
+    clearInterval(this.reconnectCountdown);
+    clearTimeout(this.callTimeoutTimer);
+    this.unsubscribePush?.();
+    this.unsubscribePush = null;
+    this.serviceWorkerChannel?.close();
+    (0,_lib_utils_js__WEBPACK_IMPORTED_MODULE_19__.updateFavicon)(0);
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    this.setState(this.getBlankState());
+  }
   handleDisconnect(err) {
     this.setState({
       connected: false,
@@ -6180,6 +6199,9 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
         this.handleLoginSuccessful();
       }
     }).catch(err => {
+      if (this.sessionReplaced) {
+        return;
+      }
       const autoLogin = err.code >= 500;
       this.setState({
         loginDisabled: false,
@@ -6237,6 +6259,9 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
       requestedTopic: undefined
     });
     me.subscribe(me.startMetaQuery().withLaterSub().withDesc().withTags().withCred().build()).catch(err => {
+      if (this.sessionReplaced) {
+        return;
+      }
       this.tinode.disconnect();
       this.accounts.forget(uid);
       this.handleError(err.message, 'err');
@@ -6659,6 +6684,7 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
     this.tinode = TinodeWeb.tnSetup(serverAddress, secureConnection, transport, this.props.intl.locale, this.state.persist);
     this.tinode.onConnect = this.handleConnected;
     this.tinode.onDisconnect = this.handleDisconnect;
+    this.tinode.onSessionReplaced = this.handleSessionReplaced;
     this.tinode.onAutoreconnectIteration = this.handleAutoreconnectIteration;
     this.tinode.onInfoMessage = this.handleInfoMessage;
     this.tinode.onDataMessage = this.handleDataMessage;
@@ -6899,6 +6925,9 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
     }
   }
   handleLogout() {
+    if (this.sessionReplaced) {
+      return;
+    }
     ;(0,_lib_utils_js__WEBPACK_IMPORTED_MODULE_19__.updateFavicon)(0);
     const uid = this.state.myUserId || this.resuming;
     this.accounts.forget(uid);
@@ -6928,6 +6957,7 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
       this.tinode = TinodeWeb.tnSetup(this.state.serverAddress, this.state.secureConnection, this.state.transport, this.props.intl.locale, this.state.persist, _ => {
         this.tinode.onConnect = this.handleConnected;
         this.tinode.onDisconnect = this.handleDisconnect;
+        this.tinode.onSessionReplaced = this.handleSessionReplaced;
         this.tinode.onAutoreconnectIteration = this.handleAutoreconnectIteration;
         this.tinode.onInfoMessage = this.handleInfoMessage;
         this.tinode.onDataMessage = this.handleDataMessage;
@@ -7355,6 +7385,26 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
     }
   }
   render() {
+    if (this.sessionReplaced) {
+      return (0,react_jsx_dev_runtime__WEBPACK_IMPORTED_MODULE_20__.jsxDEV)("div", {
+        id: "app-container",
+        ref: this.selfRef,
+        children: (0,react_jsx_dev_runtime__WEBPACK_IMPORTED_MODULE_20__.jsxDEV)(_widgets_alert_jsx__WEBPACK_IMPORTED_MODULE_5__["default"], {
+          title: _config_js__WEBPACK_IMPORTED_MODULE_10__.BASE_APP_NAME,
+          content: (0,react_jsx_dev_runtime__WEBPACK_IMPORTED_MODULE_20__.jsxDEV)(react_intl__WEBPACK_IMPORTED_MODULE_1__.FormattedMessage, {
+            id: "session_replaced",
+            defaultMessage: "You signed in to this account in another tab. This tab is now inactive.",
+            description: "Notice shown in the previous tab after another tab signs in"
+          }, void 0, false),
+          confirm: (0,react_jsx_dev_runtime__WEBPACK_IMPORTED_MODULE_20__.jsxDEV)(react_intl__WEBPACK_IMPORTED_MODULE_1__.FormattedMessage, {
+            id: "button_sign_in",
+            defaultMessage: "Sign in",
+            description: "Button [Sign In]"
+          }, void 0, false),
+          onConfirm: () => window.location.reload()
+        }, void 0, false)
+      }, void 0, false);
+    }
     const colorSchema = this.state.colorSchema !== 'auto' ? this.state.colorSchema : this.state.systemColorSchema;
     return (0,react_jsx_dev_runtime__WEBPACK_IMPORTED_MODULE_20__.jsxDEV)("div", {
       id: "app-container",

@@ -122,6 +122,7 @@ class TinodeWeb extends React.Component {
     this.doLogin = this.doLogin.bind(this);
     this.handleLoginSuccessful = this.handleLoginSuccessful.bind(this);
     this.handleDisconnect = this.handleDisconnect.bind(this);
+    this.handleSessionReplaced = this.handleSessionReplaced.bind(this);
     this.tnMeMetaDesc = this.tnMeMetaDesc.bind(this);
     this.tnMeContactUpdate = this.tnMeContactUpdate.bind(this);
     this.tnMeSubsUpdated = this.tnMeSubsUpdated.bind(this);
@@ -386,6 +387,7 @@ class TinodeWeb extends React.Component {
         this.props.intl.locale, this.state.persist, resolve);
       this.tinode.onConnect = this.handleConnected;
       this.tinode.onDisconnect = this.handleDisconnect;
+      this.tinode.onSessionReplaced = this.handleSessionReplaced;
       this.tinode.onAutoreconnectIteration = this.handleAutoreconnectIteration;
       this.tinode.onInfoMessage = this.handleInfoMessage;
       this.tinode.onDataMessage = this.handleDataMessage;
@@ -641,6 +643,9 @@ class TinodeWeb extends React.Component {
   }
 
   handleOnline(online) {
+    if (this.sessionReplaced) {
+      return;
+    }
     if (online) {
       this.handleError();
       clearInterval(this.reconnectCountdown);
@@ -795,6 +800,22 @@ class TinodeWeb extends React.Component {
     }, 1000);
   }
 
+  // The new tab owns the shared cache, saved login and push registration.
+  handleSessionReplaced() {
+    this.sessionReplaced = true;
+    this.accounts.deselect();
+    this.resuming = null;
+    clearInterval(this.wakeUpTicker);
+    clearInterval(this.reconnectCountdown);
+    clearTimeout(this.callTimeoutTimer);
+    this.unsubscribePush?.();
+    this.unsubscribePush = null;
+    this.serviceWorkerChannel?.close();
+    updateFavicon(0);
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    this.setState(this.getBlankState());
+  }
+
   // Connection lost
   handleDisconnect(err) {
     this.setState({
@@ -851,6 +872,9 @@ class TinodeWeb extends React.Component {
         this.handleLoginSuccessful();
       }
     }).catch(err => {
+      if (this.sessionReplaced) {
+        return;
+      }
       const autoLogin = err.code >= 500;
       // Connection or login failed, report error.
       this.setState({
@@ -926,6 +950,9 @@ class TinodeWeb extends React.Component {
         withCred().
         build()
       ).catch(err => {
+        if (this.sessionReplaced) {
+          return;
+        }
         this.tinode.disconnect();
         this.accounts.forget(uid);
         this.handleError(err.message, 'err');
@@ -1417,6 +1444,7 @@ class TinodeWeb extends React.Component {
       this.props.intl.locale, this.state.persist);
     this.tinode.onConnect = this.handleConnected;
     this.tinode.onDisconnect = this.handleDisconnect;
+    this.tinode.onSessionReplaced = this.handleSessionReplaced;
     this.tinode.onAutoreconnectIteration = this.handleAutoreconnectIteration;
     this.tinode.onInfoMessage = this.handleInfoMessage;
     this.tinode.onDataMessage = this.handleDataMessage;
@@ -1647,6 +1675,9 @@ class TinodeWeb extends React.Component {
   }
 
   handleLogout() {
+    if (this.sessionReplaced) {
+      return;
+    }
     updateFavicon(0);
 
     const uid = this.state.myUserId || this.resuming;
@@ -1683,6 +1714,7 @@ class TinodeWeb extends React.Component {
         this.state.transport, this.props.intl.locale, this.state.persist, _ => {
           this.tinode.onConnect = this.handleConnected;
           this.tinode.onDisconnect = this.handleDisconnect;
+          this.tinode.onSessionReplaced = this.handleSessionReplaced;
           this.tinode.onAutoreconnectIteration = this.handleAutoreconnectIteration;
           this.tinode.onInfoMessage = this.handleInfoMessage;
           this.tinode.onDataMessage = this.handleDataMessage;
@@ -2170,6 +2202,19 @@ class TinodeWeb extends React.Component {
   }
 
   render() {
+    if (this.sessionReplaced) {
+      return (
+        <div id="app-container" ref={this.selfRef}>
+          <Alert title={BASE_APP_NAME}
+            content={<FormattedMessage id="session_replaced"
+              defaultMessage="You signed in to this account in another tab. This tab is now inactive."
+              description="Notice shown in the previous tab after another tab signs in" />}
+            confirm={<FormattedMessage id="button_sign_in" defaultMessage="Sign in"
+              description="Button [Sign In]" />}
+            onConfirm={() => window.location.reload()} />
+        </div>
+      );
+    }
     const colorSchema = this.state.colorSchema !== 'auto' ? this.state.colorSchema : this.state.systemColorSchema;
     return (
       <div id="app-container" ref={this.selfRef}>

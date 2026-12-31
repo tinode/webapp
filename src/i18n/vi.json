@@ -1962,5 +1962,12 @@
     "description": "Link or title for working with wallpapers.",
     "missing": false,
     "obsolete": false
+  },
+  "session_replaced": {
+    "translation": "Bạn đã đăng nhập vào tài khoản này ở thẻ khác. Thẻ này hiện không hoạt động.",
+    "defaultMessage": "You signed in to this account in another tab. This tab is now inactive.",
+    "description": "Notice shown in the previous tab after another tab signs in",
+    "missing": false,
+    "obsolete": false
   }
 }

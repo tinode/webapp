@@ -956,6 +956,10 @@
     "defaultMessage": "Press Shift + Enter for new line",
     "description": "Explanation how to enter newline when [Send on Enter] is enabled"
   },
+  "session_replaced": {
+    "defaultMessage": "You signed in to this account in another tab. This tab is now inactive.",
+    "description": "Notice shown in the previous tab after another tab signs in"
+  },
   "sidepanel_title_acc_general": {
     "defaultMessage": "General",
     "description": "Sidepanel title for AccGeneralView."

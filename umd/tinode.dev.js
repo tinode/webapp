@@ -224,6 +224,70 @@ AccessMode._INVALID = 0x100000;
 
 /***/ }),
 
+/***/ "./src/browser-session.js":
+/*!********************************!*\
+  !*** ./src/browser-session.js ***!
+  \********************************/
+/***/ (function(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   claimSession: function() { return /* binding */ claimSession; }
+/* harmony export */ });
+
+function claimSession(account, onReplaced) {
+  if (typeof window == 'undefined' || !window.document) {
+    return null;
+  }
+  const page = window;
+  const key = 'tinode:session:' + account;
+  const owner = Date.now() + ':' + Math.random();
+  let storage;
+  try {
+    storage = page.localStorage;
+    storage.setItem(key, owner);
+  } catch (_) {
+    if (typeof page.BroadcastChannel != 'function') {
+      return null;
+    }
+    try {
+      const channel = new page.BroadcastChannel(key);
+      channel.onmessage = onReplaced;
+      channel.postMessage(owner);
+      return {
+        account,
+        close: () => channel.close()
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+  const check = () => {
+    const current = storage.getItem(key);
+    if (current && current !== owner) {
+      onReplaced();
+    }
+  };
+  const changed = event => {
+    if (event.key === key) {
+      check();
+    }
+  };
+  page.addEventListener('storage', changed);
+  page.addEventListener('pageshow', check);
+  return {
+    account,
+    check,
+    close() {
+      page.removeEventListener('storage', changed);
+      page.removeEventListener('pageshow', check);
+    }
+  };
+}
+
+/***/ }),
+
 /***/ "./src/cbuffer.js":
 /*!************************!*\
   !*** ./src/cbuffer.js ***!
@@ -6116,7 +6180,7 @@ class Topic {
       delete desc.defacs;
       this._tinode._db.updUser(this.name, desc.public);
     }
-    ;(0,_utils_js__WEBPACK_IMPORTED_MODULE_6__.mergeObj)(this, desc);
+    (0,_utils_js__WEBPACK_IMPORTED_MODULE_6__.mergeObj)(this, desc);
     this._tinode._db.updTopic(this);
     if (this.name !== _config_js__WEBPACK_IMPORTED_MODULE_3__.TOPIC_ME && !desc._noForwarding) {
       const me = this._tinode.getMeTopic();
@@ -6260,6 +6324,9 @@ class Topic {
     let count = 0;
     return db.readMessages(this.name, query).then(msgs => {
       msgs.forEach(data => {
+        if (data.seq >= this._queuedSeqId) {
+          this._queuedSeqId = data.seq + 1;
+        }
         if (data.seq > this._maxSeq) {
           this._maxSeq = data.seq;
         }
@@ -6552,7 +6619,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   PACKAGE_VERSION: function() { return /* binding */ PACKAGE_VERSION; }
 /* harmony export */ });
-const PACKAGE_VERSION = "0.25.5";
+const PACKAGE_VERSION = "0.25.6";
 
 /***/ })
 
@@ -6642,31 +6709,32 @@ var __webpack_exports__ = {};
 __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   AccessMode: function() { return /* reexport safe */ _access_mode_js__WEBPACK_IMPORTED_MODULE_0__["default"]; },
-/* harmony export */   Drafty: function() { return /* reexport default from dynamic */ _drafty_js__WEBPACK_IMPORTED_MODULE_5___default.a; },
-/* harmony export */   IndexedDBAdapter: function() { return /* reexport safe */ _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_6__["default"]; },
-/* harmony export */   KeyValueAdapter: function() { return /* reexport safe */ _key_value_adapter_js__WEBPACK_IMPORTED_MODULE_7__["default"]; },
-/* harmony export */   MemoryAdapter: function() { return /* reexport safe */ _memory_adapter_js__WEBPACK_IMPORTED_MODULE_9__["default"]; },
-/* harmony export */   TheCard: function() { return /* reexport safe */ _the_card_js__WEBPACK_IMPORTED_MODULE_14__["default"]; },
+/* harmony export */   Drafty: function() { return /* reexport default from dynamic */ _drafty_js__WEBPACK_IMPORTED_MODULE_6___default.a; },
+/* harmony export */   IndexedDBAdapter: function() { return /* reexport safe */ _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_7__["default"]; },
+/* harmony export */   KeyValueAdapter: function() { return /* reexport safe */ _key_value_adapter_js__WEBPACK_IMPORTED_MODULE_8__["default"]; },
+/* harmony export */   MemoryAdapter: function() { return /* reexport safe */ _memory_adapter_js__WEBPACK_IMPORTED_MODULE_10__["default"]; },
+/* harmony export */   TheCard: function() { return /* reexport safe */ _the_card_js__WEBPACK_IMPORTED_MODULE_15__["default"]; },
 /* harmony export */   Tinode: function() { return /* binding */ Tinode; },
-/* harmony export */   fromMMKV: function() { return /* reexport safe */ _key_value_adapter_js__WEBPACK_IMPORTED_MODULE_7__.fromMMKV; }
+/* harmony export */   fromMMKV: function() { return /* reexport safe */ _key_value_adapter_js__WEBPACK_IMPORTED_MODULE_8__.fromMMKV; }
 /* harmony export */ });
 /* harmony import */ var _access_mode_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./access-mode.js */ "./src/access-mode.js");
-/* harmony import */ var _config_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./config.js */ "./src/config.js");
-/* harmony import */ var _comm_error_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./comm-error.js */ "./src/comm-error.js");
-/* harmony import */ var _connection_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./connection.js */ "./src/connection.js");
-/* harmony import */ var _db_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./db.js */ "./src/db.js");
-/* harmony import */ var _drafty_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ./drafty.js */ "./src/drafty.js");
-/* harmony import */ var _drafty_js__WEBPACK_IMPORTED_MODULE_5___default = /*#__PURE__*/__webpack_require__.n(_drafty_js__WEBPACK_IMPORTED_MODULE_5__);
-/* harmony import */ var _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ./indexeddb-adapter.js */ "./src/indexeddb-adapter.js");
-/* harmony import */ var _key_value_adapter_js__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ./key-value-adapter.js */ "./src/key-value-adapter.js");
-/* harmony import */ var _large_file_js__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ./large-file.js */ "./src/large-file.js");
-/* harmony import */ var _memory_adapter_js__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ./memory-adapter.js */ "./src/memory-adapter.js");
-/* harmony import */ var _meta_builder_js__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ./meta-builder.js */ "./src/meta-builder.js");
-/* harmony import */ var _topic_js__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ./topic.js */ "./src/topic.js");
-/* harmony import */ var _fnd_topic_js__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ./fnd-topic.js */ "./src/fnd-topic.js");
-/* harmony import */ var _me_topic_js__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ./me-topic.js */ "./src/me-topic.js");
-/* harmony import */ var _the_card_js__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ./the-card.js */ "./src/the-card.js");
-/* harmony import */ var _utils_js__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ./utils.js */ "./src/utils.js");
+/* harmony import */ var _browser_session_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./browser-session.js */ "./src/browser-session.js");
+/* harmony import */ var _config_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./config.js */ "./src/config.js");
+/* harmony import */ var _comm_error_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./comm-error.js */ "./src/comm-error.js");
+/* harmony import */ var _connection_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./connection.js */ "./src/connection.js");
+/* harmony import */ var _db_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ./db.js */ "./src/db.js");
+/* harmony import */ var _drafty_js__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ./drafty.js */ "./src/drafty.js");
+/* harmony import */ var _drafty_js__WEBPACK_IMPORTED_MODULE_6___default = /*#__PURE__*/__webpack_require__.n(_drafty_js__WEBPACK_IMPORTED_MODULE_6__);
+/* harmony import */ var _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ./indexeddb-adapter.js */ "./src/indexeddb-adapter.js");
+/* harmony import */ var _key_value_adapter_js__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ./key-value-adapter.js */ "./src/key-value-adapter.js");
+/* harmony import */ var _large_file_js__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ./large-file.js */ "./src/large-file.js");
+/* harmony import */ var _memory_adapter_js__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ./memory-adapter.js */ "./src/memory-adapter.js");
+/* harmony import */ var _meta_builder_js__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ./meta-builder.js */ "./src/meta-builder.js");
+/* harmony import */ var _topic_js__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ./topic.js */ "./src/topic.js");
+/* harmony import */ var _fnd_topic_js__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ./fnd-topic.js */ "./src/fnd-topic.js");
+/* harmony import */ var _me_topic_js__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ./me-topic.js */ "./src/me-topic.js");
+/* harmony import */ var _the_card_js__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ./the-card.js */ "./src/the-card.js");
+/* harmony import */ var _utils_js__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ./utils.js */ "./src/utils.js");
 /**
  * @module tinode-sdk
  *
@@ -6711,6 +6779,7 @@ __webpack_require__.r(__webpack_exports__);
  * </script>
  * </body>
  */
+
 
 
 
@@ -6786,8 +6855,8 @@ function initForNonBrowserApp() {
       }
     };
   }
-  _connection_js__WEBPACK_IMPORTED_MODULE_3__["default"].setNetworkProviders(DefaultWebSocket, DefaultXHR);
-  _large_file_js__WEBPACK_IMPORTED_MODULE_8__["default"].setNetworkProvider(DefaultXHR);
+  _connection_js__WEBPACK_IMPORTED_MODULE_4__["default"].setNetworkProviders(DefaultWebSocket, DefaultXHR);
+  _large_file_js__WEBPACK_IMPORTED_MODULE_9__["default"].setNetworkProvider(DefaultXHR);
 }
 function detectTransport(network) {
   if (network.WebSocket) {
@@ -6804,7 +6873,7 @@ function b64EncodeUnicode(str) {
 }
 function jsonBuildHelper(key, val) {
   if (val instanceof Date) {
-    val = (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.rfc3339DateString)(val);
+    val = (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.rfc3339DateString)(val);
   } else if (val instanceof _access_mode_js__WEBPACK_IMPORTED_MODULE_0__["default"]) {
     val = val.jsonHelper();
   } else if (val === undefined || val === null || val === false || Array.isArray(val) && val.length == 0 || typeof val == 'object' && Object.keys(val).length == 0) {
@@ -6911,6 +6980,7 @@ class Tinode {
   _db = null;
   #indexedDB = null;
   #cacheOwner = null;
+  #session = null;
   #netInfoUnsubscribe = null;
   #disposed = false;
   _cache = {};
@@ -6925,8 +6995,8 @@ class Tinode {
       this._hwos = navigator.platform;
       this._humanLanguage = navigator.language || 'en-US';
     }
-    _connection_js__WEBPACK_IMPORTED_MODULE_3__["default"].logger = this.logger;
-    (_drafty_js__WEBPACK_IMPORTED_MODULE_5___default().logger) = this.logger;
+    _connection_js__WEBPACK_IMPORTED_MODULE_4__["default"].logger = this.logger;
+    (_drafty_js__WEBPACK_IMPORTED_MODULE_6___default().logger) = this.logger;
     const network = config.network || {};
     this._network = {
       WebSocket: network.WebSocket || DefaultWebSocket,
@@ -6936,13 +7006,13 @@ class Tinode {
     if (transport != 'lp' && transport != 'ws') {
       transport = detectTransport(this._network);
     }
-    this._connection = new _connection_js__WEBPACK_IMPORTED_MODULE_3__["default"]({
+    this._connection = new _connection_js__WEBPACK_IMPORTED_MODULE_4__["default"]({
       host: config.host,
       apiKey: config.apiKey,
       transport: transport,
       secure: config.secure,
       network: this._network
-    }, _config_js__WEBPACK_IMPORTED_MODULE_1__.PROTOCOL_VERSION, true);
+    }, _config_js__WEBPACK_IMPORTED_MODULE_2__.PROTOCOL_VERSION, true);
     this._connection.onMessage = data => {
       this.#dispatchMessage(data);
     };
@@ -6965,13 +7035,13 @@ class Tinode {
     this._persist = !!(config.persist || config.storage);
     let storage = config.storage;
     if (typeof storage == 'undefined') {
-      storage = _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_6__["default"].isSupported(DefaultIndexedDB) ? new _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_6__["default"](DefaultIndexedDB) : null;
+      storage = _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_7__["default"].isSupported(DefaultIndexedDB) ? new _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_7__["default"](DefaultIndexedDB) : null;
     }
-    if (storage instanceof _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_6__["default"]) {
+    if (storage instanceof _indexeddb_adapter_js__WEBPACK_IMPORTED_MODULE_7__["default"]) {
       this.#indexedDB = storage;
       storage = null;
     }
-    this._db = new _db_js__WEBPACK_IMPORTED_MODULE_4__["default"](this.logger, this.logger, storage);
+    this._db = new _db_js__WEBPACK_IMPORTED_MODULE_5__["default"](this.logger, this.logger, storage);
     const ready = storage ? this.#loadCache(this._db) : Promise.resolve();
     ready.then(() => onComplete?.(), err => {
       this.logger("Failed to initialize persistent cache:", err);
@@ -7001,13 +7071,12 @@ class Tinode {
     }
     pending.push(db.mapUsers(data => {
       if (db === this._db) {
-        this.#cachePut('user', data.uid, (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.mergeObj)({}, data.public));
+        this.#cachePut('user', data.uid, (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.mergeObj)({}, data.public));
       }
     }));
     await Promise.all(pending);
   }
-  async #selectAccount(uid) {
-    const server = (this._connection.secure ? 'https://' : 'http://') + this._connection.host;
+  async #selectAccount(server, uid) {
     if (this.#cacheOwner?.server === server && this.#cacheOwner.uid === uid) {
       return;
     }
@@ -7020,7 +7089,7 @@ class Tinode {
       server,
       uid
     };
-    this._db = new _db_js__WEBPACK_IMPORTED_MODULE_4__["default"](this.logger, this.logger, this.#indexedDB.forAccount(server, uid));
+    this._db = new _db_js__WEBPACK_IMPORTED_MODULE_5__["default"](this.logger, this.logger, this.#indexedDB.forAccount(server, uid));
     if (this._persist) {
       await this.#loadCache(this._db);
     }
@@ -7054,7 +7123,7 @@ class Tinode {
           callbacks.resolve(onOK);
         }
       } else if (callbacks.reject) {
-        callbacks.reject(new _comm_error_js__WEBPACK_IMPORTED_MODULE_2__["default"](errorText, code));
+        callbacks.reject(new _comm_error_js__WEBPACK_IMPORTED_MODULE_3__["default"](errorText, code));
       }
     }
   }
@@ -7063,14 +7132,14 @@ class Tinode {
     if (id) {
       promise = this.#makePromise(id);
     }
-    pkt = (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.simplify)(pkt);
+    pkt = (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.simplify)(pkt);
     let msg = JSON.stringify(pkt);
     this.logger("out: " + (this._trimLongStrings ? JSON.stringify(pkt, jsonLoggerHelper) : msg));
     try {
       this._connection.sendText(msg);
     } catch (err) {
       if (id) {
-        this.#execPromise(id, _connection_js__WEBPACK_IMPORTED_MODULE_3__["default"].NETWORK_ERROR, null, err.message);
+        this.#execPromise(id, _connection_js__WEBPACK_IMPORTED_MODULE_4__["default"].NETWORK_ERROR, null, err.message);
       } else {
         throw err;
       }
@@ -7089,7 +7158,7 @@ class Tinode {
       }
       return;
     }
-    let pkt = JSON.parse(data, _utils_js__WEBPACK_IMPORTED_MODULE_15__.jsonParseHelper);
+    let pkt = JSON.parse(data, _utils_js__WEBPACK_IMPORTED_MODULE_16__.jsonParseHelper);
     if (!pkt) {
       this.logger("in: " + data);
       this.logger("ERROR: failed to parse data");
@@ -7106,6 +7175,9 @@ class Tinode {
           this.#execPromise(pkt.ctrl.id, pkt.ctrl.code, pkt.ctrl, pkt.ctrl.text);
         }
         setTimeout(_ => {
+          if (this.#disposed) {
+            return;
+          }
           if (pkt.ctrl.code == 205 && pkt.ctrl.text == 'evicted') {
             const topic = this.#cacheGet('topic', pkt.ctrl.topic);
             if (topic) {
@@ -7130,6 +7202,9 @@ class Tinode {
         }, 0);
       } else {
         setTimeout(_ => {
+          if (this.#disposed) {
+            return;
+          }
           if (pkt.meta) {
             const topic = this.#cacheGet('topic', pkt.meta.topic);
             if (topic) {
@@ -7175,8 +7250,8 @@ class Tinode {
   #connectionOpen() {
     if (!this._expirePromises) {
       this._expirePromises = setInterval(_ => {
-        const err = new _comm_error_js__WEBPACK_IMPORTED_MODULE_2__["default"]("timeout", 504);
-        const expires = new Date(new Date().getTime() - _config_js__WEBPACK_IMPORTED_MODULE_1__.EXPIRE_PROMISES_TIMEOUT);
+        const err = new _comm_error_js__WEBPACK_IMPORTED_MODULE_3__["default"]("timeout", 504);
+        const expires = new Date(new Date().getTime() - _config_js__WEBPACK_IMPORTED_MODULE_2__.EXPIRE_PROMISES_TIMEOUT);
         for (let id in this._pendingPromises) {
           let callbacks = this._pendingPromises[id];
           if (callbacks && callbacks.ts < expires) {
@@ -7187,7 +7262,7 @@ class Tinode {
             }
           }
         }
-      }, _config_js__WEBPACK_IMPORTED_MODULE_1__.EXPIRE_PROMISES_PERIOD);
+      }, _config_js__WEBPACK_IMPORTED_MODULE_2__.EXPIRE_PROMISES_PERIOD);
     }
     this.hello();
   }
@@ -7214,7 +7289,7 @@ class Tinode {
     }
   }
   #getUserAgent() {
-    return this._appName + ' (' + (this._browser ? this._browser + '; ' : '') + this._hwos + '); ' + _config_js__WEBPACK_IMPORTED_MODULE_1__.LIBRARY;
+    return this._appName + ' (' + (this._browser ? this._browser + '; ' : '') + this._hwos + '); ' + _config_js__WEBPACK_IMPORTED_MODULE_2__.LIBRARY;
   }
   #initPacket(type, topic) {
     switch (type) {
@@ -7222,7 +7297,7 @@ class Tinode {
         return {
           'hi': {
             'id': this.getNextUniqueId(),
-            'ver': _config_js__WEBPACK_IMPORTED_MODULE_1__.VERSION,
+            'ver': _config_js__WEBPACK_IMPORTED_MODULE_2__.VERSION,
             'ua': this.#getUserAgent(),
             'dev': this._deviceToken,
             'lang': this._humanLanguage,
@@ -7350,13 +7425,13 @@ class Tinode {
       if (pub) {
         return {
           user: uid,
-          public: (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.mergeObj)({}, pub)
+          public: (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.mergeObj)({}, pub)
         };
       }
       return undefined;
     };
     topic._cachePutUser = (uid, user) => {
-      this.#cachePut('user', uid, (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.mergeObj)({}, user.public));
+      this.#cachePut('user', uid, (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.mergeObj)({}, user.public));
     };
     topic._cacheDelUser = uid => {
       this.#cacheDel('user', uid);
@@ -7368,7 +7443,27 @@ class Tinode {
       this.#cacheDel('topic', topic.name);
     };
   }
+  #sessionReplaced() {
+    if (this.#disposed) {
+      return;
+    }
+    this._connection.onDisconnect = undefined;
+    this._connection.onOpen = undefined;
+    this._connection.onMessage = undefined;
+    this.dispose();
+    this._myUID = this._login = this._authToken = this._deviceToken = null;
+    this._db = new _db_js__WEBPACK_IMPORTED_MODULE_5__["default"](this.logger, this.logger, null);
+    this._cache = {};
+    try {
+      this.#disconnected(new _comm_error_js__WEBPACK_IMPORTED_MODULE_3__["default"]("Account active in another tab", 409));
+    } finally {
+      this.onSessionReplaced?.();
+    }
+  }
   async #loginSuccessful(ctrl) {
+    if (this.#disposed) {
+      throw new _comm_error_js__WEBPACK_IMPORTED_MODULE_3__["default"]("Client disposed", 409);
+    }
     if (!ctrl.params || !ctrl.params.user) {
       return ctrl;
     }
@@ -7382,14 +7477,23 @@ class Tinode {
     } else {
       this._authToken = null;
     }
-    if (this._authenticated && this.#indexedDB) {
-      try {
-        await this.#selectAccount(this._myUID);
-      } catch (err) {
-        this.logger("Failed to load account cache:", err);
+    if (this._authenticated) {
+      const server = (this._connection.secure ? 'https://' : 'http://') + this._connection.host;
+      const account = JSON.stringify([server, this._myUID]);
+      if (this.#session?.account !== account) {
+        this.#session?.close();
+        this.#session = (0,_browser_session_js__WEBPACK_IMPORTED_MODULE_1__.claimSession)(account, () => this.#sessionReplaced());
       }
+      if (this.#indexedDB) {
+        try {
+          await this.#selectAccount(server, this._myUID);
+        } catch (err) {
+          this.logger("Failed to load account cache:", err);
+        }
+      }
+      this.#session?.check?.();
       if (this.#disposed || !this._authenticated || this._myUID !== ctrl.params.user) {
-        throw new _comm_error_js__WEBPACK_IMPORTED_MODULE_2__["default"]("Login interrupted", _connection_js__WEBPACK_IMPORTED_MODULE_3__["default"].NETWORK_ERROR);
+        throw new _comm_error_js__WEBPACK_IMPORTED_MODULE_3__["default"]("Login interrupted", _connection_js__WEBPACK_IMPORTED_MODULE_4__["default"].NETWORK_ERROR);
       }
     }
     if (this.onLogin) {
@@ -7417,49 +7521,49 @@ class Tinode {
     return null;
   }
   static topicType(name) {
-    return _topic_js__WEBPACK_IMPORTED_MODULE_11__["default"].topicType(name);
+    return _topic_js__WEBPACK_IMPORTED_MODULE_12__["default"].topicType(name);
   }
   static isMeTopicName(name) {
-    return _topic_js__WEBPACK_IMPORTED_MODULE_11__["default"].isMeTopicName(name);
+    return _topic_js__WEBPACK_IMPORTED_MODULE_12__["default"].isMeTopicName(name);
   }
   static isSelfTopicName(name) {
-    return _topic_js__WEBPACK_IMPORTED_MODULE_11__["default"].isSelfTopicName(name);
+    return _topic_js__WEBPACK_IMPORTED_MODULE_12__["default"].isSelfTopicName(name);
   }
   static isGroupTopicName(name) {
-    return _topic_js__WEBPACK_IMPORTED_MODULE_11__["default"].isGroupTopicName(name);
+    return _topic_js__WEBPACK_IMPORTED_MODULE_12__["default"].isGroupTopicName(name);
   }
   static isP2PTopicName(name) {
-    return _topic_js__WEBPACK_IMPORTED_MODULE_11__["default"].isP2PTopicName(name);
+    return _topic_js__WEBPACK_IMPORTED_MODULE_12__["default"].isP2PTopicName(name);
   }
   static isCommTopicName(name) {
-    return _topic_js__WEBPACK_IMPORTED_MODULE_11__["default"].isCommTopicName(name);
+    return _topic_js__WEBPACK_IMPORTED_MODULE_12__["default"].isCommTopicName(name);
   }
   static isNewGroupTopicName(name) {
-    return _topic_js__WEBPACK_IMPORTED_MODULE_11__["default"].isNewGroupTopicName(name);
+    return _topic_js__WEBPACK_IMPORTED_MODULE_12__["default"].isNewGroupTopicName(name);
   }
   static isChannelTopicName(name) {
-    return _topic_js__WEBPACK_IMPORTED_MODULE_11__["default"].isChannelTopicName(name);
+    return _topic_js__WEBPACK_IMPORTED_MODULE_12__["default"].isChannelTopicName(name);
   }
   static getVersion() {
-    return _config_js__WEBPACK_IMPORTED_MODULE_1__.VERSION;
+    return _config_js__WEBPACK_IMPORTED_MODULE_2__.VERSION;
   }
   static setNetworkProviders(wsProvider, xhrProvider) {
     DefaultWebSocket = wsProvider;
     DefaultXHR = xhrProvider;
-    _connection_js__WEBPACK_IMPORTED_MODULE_3__["default"].setNetworkProviders(DefaultWebSocket, DefaultXHR);
-    _large_file_js__WEBPACK_IMPORTED_MODULE_8__["default"].setNetworkProvider(DefaultXHR);
+    _connection_js__WEBPACK_IMPORTED_MODULE_4__["default"].setNetworkProviders(DefaultWebSocket, DefaultXHR);
+    _large_file_js__WEBPACK_IMPORTED_MODULE_9__["default"].setNetworkProvider(DefaultXHR);
   }
   static setDatabaseProvider(idbProvider) {
     DefaultIndexedDB = idbProvider;
   }
   static getLibrary() {
-    return _config_js__WEBPACK_IMPORTED_MODULE_1__.LIBRARY;
+    return _config_js__WEBPACK_IMPORTED_MODULE_2__.LIBRARY;
   }
   static isNullValue(str) {
-    return str === _config_js__WEBPACK_IMPORTED_MODULE_1__.DEL_CHAR;
+    return str === _config_js__WEBPACK_IMPORTED_MODULE_2__.DEL_CHAR;
   }
   static isServerAssignedSeq(seq) {
-    return seq > 0 && seq < _config_js__WEBPACK_IMPORTED_MODULE_1__.LOCAL_SEQID;
+    return seq > 0 && seq < _config_js__WEBPACK_IMPORTED_MODULE_2__.LOCAL_SEQID;
   }
   static parseTinodeUrl(tinodeUrl) {
     if (!tinodeUrl || typeof tinodeUrl != 'string') {
@@ -7524,10 +7628,15 @@ class Tinode {
     return this._messageId != 0 ? '' + this._messageId++ : undefined;
   }
   connect(host_) {
+    if (this.#disposed) {
+      return Promise.reject(new _comm_error_js__WEBPACK_IMPORTED_MODULE_3__["default"]("Client disposed", 409));
+    }
     return this._connection.connect(host_);
   }
   reconnect(force) {
-    this._connection.reconnect(force);
+    if (!this.#disposed) {
+      this._connection.reconnect(force);
+    }
   }
   disconnect() {
     this._connection.disconnect();
@@ -7537,6 +7646,8 @@ class Tinode {
       return;
     }
     this.#disposed = true;
+    this.#session?.close();
+    this.#session = null;
     if (this.#indexedDB) {
       this._db.closeDatabase().catch(err => this.logger("Failed to close account cache:", err));
     }
@@ -7577,7 +7688,7 @@ class Tinode {
     if (typeof url != 'string') {
       return url;
     }
-    if ((0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.isUrlRelative)(url)) {
+    if ((0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.isUrlRelative)(url)) {
       const base = 'scheme://host/';
       const parsed = new URL(url, base);
       if (this._apiKey) {
@@ -7608,14 +7719,14 @@ class Tinode {
       pkt.acc.tmpsecret = params.secret;
       if (Array.isArray(params.attachments) && params.attachments.length > 0) {
         pkt.extra = {
-          attachments: params.attachments.filter(ref => (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.isUrlRelative)(ref))
+          attachments: params.attachments.filter(ref => (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.isUrlRelative)(ref))
         };
       }
     }
     return this.#send(pkt, pkt.acc.id);
   }
   createAccount(scheme, secret, login, params) {
-    let promise = this.account(_config_js__WEBPACK_IMPORTED_MODULE_1__.USER_NEW, scheme, secret, login, params);
+    let promise = this.account(_config_js__WEBPACK_IMPORTED_MODULE_2__.USER_NEW, scheme, secret, login, params);
     if (login) {
       promise = promise.then(ctrl => this.#loginSuccessful(ctrl));
     }
@@ -7643,6 +7754,9 @@ class Tinode {
       }
       return ctrl;
     }).catch(err => {
+      if (this.#disposed) {
+        return;
+      }
       this._connection.reconnect(true);
       if (this.onDisconnect) {
         this.onDisconnect(err);
@@ -7698,7 +7812,7 @@ class Tinode {
   subscribe(topicName, getParams, setParams) {
     const pkt = this.#initPacket('sub', topicName);
     if (!topicName) {
-      topicName = _config_js__WEBPACK_IMPORTED_MODULE_1__.TOPIC_NEW;
+      topicName = _config_js__WEBPACK_IMPORTED_MODULE_2__.TOPIC_NEW;
     }
     pkt.sub.get = getParams;
     if (setParams) {
@@ -7717,7 +7831,7 @@ class Tinode {
       }
       if (Array.isArray(setParams.attachments) && setParams.attachments.length > 0) {
         pkt.extra = {
-          attachments: setParams.attachments.filter(ref => (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.isUrlRelative)(ref))
+          attachments: setParams.attachments.filter(ref => (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.isUrlRelative)(ref))
         };
       }
       if (setParams.tags) {
@@ -7736,10 +7850,10 @@ class Tinode {
   }
   createMessage(topic, content, noEcho) {
     const pkt = this.#initPacket('pub', topic);
-    let dft = typeof content == 'string' ? _drafty_js__WEBPACK_IMPORTED_MODULE_5___default().parse(content) : content;
-    if (dft && !_drafty_js__WEBPACK_IMPORTED_MODULE_5___default().isPlainText(dft)) {
+    let dft = typeof content == 'string' ? _drafty_js__WEBPACK_IMPORTED_MODULE_6___default().parse(content) : content;
+    if (dft && !_drafty_js__WEBPACK_IMPORTED_MODULE_6___default().isPlainText(dft)) {
       pkt.pub.head = {
-        mime: _drafty_js__WEBPACK_IMPORTED_MODULE_5___default().getContentType()
+        mime: _drafty_js__WEBPACK_IMPORTED_MODULE_6___default().getContentType()
       };
       content = dft;
     }
@@ -7760,7 +7874,7 @@ class Tinode {
     };
     if (attachments) {
       msg.extra = {
-        attachments: attachments.filter(ref => (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.isUrlRelative)(ref))
+        attachments: attachments.filter(ref => (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.isUrlRelative)(ref))
       };
     }
     return this.#send(msg, pub.id);
@@ -7787,12 +7901,12 @@ class Tinode {
             topic._updateReceived(data.seq, 'fake-uid');
           }
           if (data.xfrom && !this.#cacheGet('user', data.xfrom)) {
-            this.getMeta(data.xfrom, new _meta_builder_js__WEBPACK_IMPORTED_MODULE_10__["default"]().withDesc().build()).catch(err => {
+            this.getMeta(data.xfrom, new _meta_builder_js__WEBPACK_IMPORTED_MODULE_11__["default"]().withDesc().build()).catch(err => {
               this.logger("Failed to get the name of a new sender", err);
             });
           }
           topic.subscribe(null).then(_ => {
-            return topic.getMeta(new _meta_builder_js__WEBPACK_IMPORTED_MODULE_10__["default"](topic).withLaterData(24).withLaterDel(24).build());
+            return topic.getMeta(new _meta_builder_js__WEBPACK_IMPORTED_MODULE_11__["default"](topic).withLaterData(24).withLaterDel(24).build());
           }).then(_ => {
             topic.leaveDelayed(false, 1000);
           }).catch(err => {
@@ -7833,7 +7947,7 @@ class Tinode {
   }
   getMeta(topic, params) {
     const pkt = this.#initPacket('get', topic);
-    pkt.get = (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.mergeObj)(pkt.get, params);
+    pkt.get = (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.mergeObj)(pkt.get, params);
     return this.#send(pkt, pkt.get.id);
   }
   setMeta(topic, params) {
@@ -7848,7 +7962,7 @@ class Tinode {
       });
       if (Array.isArray(params.attachments) && params.attachments.length > 0) {
         pkt.extra = {
-          attachments: params.attachments.filter(ref => (0,_utils_js__WEBPACK_IMPORTED_MODULE_15__.isUrlRelative)(ref))
+          attachments: params.attachments.filter(ref => (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.isUrlRelative)(ref))
         };
       }
     }
@@ -7877,7 +7991,7 @@ class Tinode {
     return this.#send(pkt, pkt.del.id);
   }
   delCredential(method, value) {
-    const pkt = this.#initPacket('del', _config_js__WEBPACK_IMPORTED_MODULE_1__.TOPIC_ME);
+    const pkt = this.#initPacket('del', _config_js__WEBPACK_IMPORTED_MODULE_2__.TOPIC_ME);
     pkt.del.what = 'cred';
     pkt.del.cred = {
       meth: method,
@@ -7891,10 +8005,12 @@ class Tinode {
     pkt.del.hard = hard;
     return this.#send(pkt, pkt.del.id).then(_ => {
       this._myUID = null;
+      this.#session?.close();
+      this.#session = null;
     });
   }
   note(topicName, what, seq) {
-    if (seq <= 0 || seq >= _config_js__WEBPACK_IMPORTED_MODULE_1__.LOCAL_SEQID) {
+    if (seq <= 0 || seq >= _config_js__WEBPACK_IMPORTED_MODULE_2__.LOCAL_SEQID) {
       throw new Error(`Invalid message id ${seq}`);
     }
     const pkt = this.#initPacket('note', topicName);
@@ -7918,12 +8034,12 @@ class Tinode {
   getTopic(topicName) {
     let topic = this.#cacheGet('topic', topicName);
     if (!topic && topicName) {
-      if (topicName == _config_js__WEBPACK_IMPORTED_MODULE_1__.TOPIC_ME) {
-        topic = new _me_topic_js__WEBPACK_IMPORTED_MODULE_13__["default"]();
-      } else if (topicName == _config_js__WEBPACK_IMPORTED_MODULE_1__.TOPIC_FND) {
-        topic = new _fnd_topic_js__WEBPACK_IMPORTED_MODULE_12__["default"]();
+      if (topicName == _config_js__WEBPACK_IMPORTED_MODULE_2__.TOPIC_ME) {
+        topic = new _me_topic_js__WEBPACK_IMPORTED_MODULE_14__["default"]();
+      } else if (topicName == _config_js__WEBPACK_IMPORTED_MODULE_2__.TOPIC_FND) {
+        topic = new _fnd_topic_js__WEBPACK_IMPORTED_MODULE_13__["default"]();
       } else {
-        topic = new _topic_js__WEBPACK_IMPORTED_MODULE_11__["default"](topicName);
+        topic = new _topic_js__WEBPACK_IMPORTED_MODULE_12__["default"](topicName);
       }
       this.#attachCacheToTopic(topic);
       topic._cachePutSelf();
@@ -7943,16 +8059,16 @@ class Tinode {
     return !!this.#cacheGet('topic', topicName);
   }
   newGroupTopicName(isChan) {
-    return (isChan ? _config_js__WEBPACK_IMPORTED_MODULE_1__.TOPIC_NEW_CHAN : _config_js__WEBPACK_IMPORTED_MODULE_1__.TOPIC_NEW) + this.getNextUniqueId();
+    return (isChan ? _config_js__WEBPACK_IMPORTED_MODULE_2__.TOPIC_NEW_CHAN : _config_js__WEBPACK_IMPORTED_MODULE_2__.TOPIC_NEW) + this.getNextUniqueId();
   }
   getMeTopic() {
-    return this.getTopic(_config_js__WEBPACK_IMPORTED_MODULE_1__.TOPIC_ME);
+    return this.getTopic(_config_js__WEBPACK_IMPORTED_MODULE_2__.TOPIC_ME);
   }
   getFndTopic() {
-    return this.getTopic(_config_js__WEBPACK_IMPORTED_MODULE_1__.TOPIC_FND);
+    return this.getTopic(_config_js__WEBPACK_IMPORTED_MODULE_2__.TOPIC_FND);
   }
   getLargeFileHelper() {
-    return new _large_file_js__WEBPACK_IMPORTED_MODULE_8__["default"](this, _config_js__WEBPACK_IMPORTED_MODULE_1__.PROTOCOL_VERSION);
+    return new _large_file_js__WEBPACK_IMPORTED_MODULE_9__["default"](this, _config_js__WEBPACK_IMPORTED_MODULE_2__.PROTOCOL_VERSION);
   }
   getCurrentUserID() {
     return this._myUID;
@@ -7967,7 +8083,7 @@ class Tinode {
     return this._serverInfo;
   }
   report(action, target) {
-    return this.publish(_config_js__WEBPACK_IMPORTED_MODULE_1__.TOPIC_SYS, _drafty_js__WEBPACK_IMPORTED_MODULE_5___default().attachJSON(null, {
+    return this.publish(_config_js__WEBPACK_IMPORTED_MODULE_2__.TOPIC_SYS, _drafty_js__WEBPACK_IMPORTED_MODULE_6___default().attachJSON(null, {
       'action': action,
       'target': target
     }));
@@ -8003,6 +8119,7 @@ class Tinode {
   onConnect = undefined;
   onDisconnect = undefined;
   onLogin = undefined;
+  onSessionReplaced = undefined;
   onCtrlMessage = undefined;
   onDataMessage = undefined;
   onPresMessage = undefined;
@@ -8012,16 +8129,16 @@ class Tinode {
   onAutoreconnectIteration = undefined;
 }
 ;
-Tinode.MESSAGE_STATUS_NONE = _config_js__WEBPACK_IMPORTED_MODULE_1__.MESSAGE_STATUS_NONE;
-Tinode.MESSAGE_STATUS_QUEUED = _config_js__WEBPACK_IMPORTED_MODULE_1__.MESSAGE_STATUS_QUEUED;
-Tinode.MESSAGE_STATUS_SENDING = _config_js__WEBPACK_IMPORTED_MODULE_1__.MESSAGE_STATUS_SENDING;
-Tinode.MESSAGE_STATUS_FAILED = _config_js__WEBPACK_IMPORTED_MODULE_1__.MESSAGE_STATUS_FAILED;
-Tinode.MESSAGE_STATUS_FATAL = _config_js__WEBPACK_IMPORTED_MODULE_1__.MESSAGE_STATUS_FATAL;
-Tinode.MESSAGE_STATUS_SENT = _config_js__WEBPACK_IMPORTED_MODULE_1__.MESSAGE_STATUS_SENT;
-Tinode.MESSAGE_STATUS_RECEIVED = _config_js__WEBPACK_IMPORTED_MODULE_1__.MESSAGE_STATUS_RECEIVED;
-Tinode.MESSAGE_STATUS_READ = _config_js__WEBPACK_IMPORTED_MODULE_1__.MESSAGE_STATUS_READ;
-Tinode.MESSAGE_STATUS_TO_ME = _config_js__WEBPACK_IMPORTED_MODULE_1__.MESSAGE_STATUS_TO_ME;
-Tinode.DEL_CHAR = _config_js__WEBPACK_IMPORTED_MODULE_1__.DEL_CHAR;
+Tinode.MESSAGE_STATUS_NONE = _config_js__WEBPACK_IMPORTED_MODULE_2__.MESSAGE_STATUS_NONE;
+Tinode.MESSAGE_STATUS_QUEUED = _config_js__WEBPACK_IMPORTED_MODULE_2__.MESSAGE_STATUS_QUEUED;
+Tinode.MESSAGE_STATUS_SENDING = _config_js__WEBPACK_IMPORTED_MODULE_2__.MESSAGE_STATUS_SENDING;
+Tinode.MESSAGE_STATUS_FAILED = _config_js__WEBPACK_IMPORTED_MODULE_2__.MESSAGE_STATUS_FAILED;
+Tinode.MESSAGE_STATUS_FATAL = _config_js__WEBPACK_IMPORTED_MODULE_2__.MESSAGE_STATUS_FATAL;
+Tinode.MESSAGE_STATUS_SENT = _config_js__WEBPACK_IMPORTED_MODULE_2__.MESSAGE_STATUS_SENT;
+Tinode.MESSAGE_STATUS_RECEIVED = _config_js__WEBPACK_IMPORTED_MODULE_2__.MESSAGE_STATUS_RECEIVED;
+Tinode.MESSAGE_STATUS_READ = _config_js__WEBPACK_IMPORTED_MODULE_2__.MESSAGE_STATUS_READ;
+Tinode.MESSAGE_STATUS_TO_ME = _config_js__WEBPACK_IMPORTED_MODULE_2__.MESSAGE_STATUS_TO_ME;
+Tinode.DEL_CHAR = _config_js__WEBPACK_IMPORTED_MODULE_2__.DEL_CHAR;
 Tinode.MAX_MESSAGE_SIZE = 'maxMessageSize';
 Tinode.MAX_SUBSCRIBER_COUNT = 'maxSubscriberCount';
 Tinode.MIN_TAG_LENGTH = 'minTagLength';
@@ -8032,9 +8149,9 @@ Tinode.REQ_CRED_VALIDATORS = 'reqCred';
 Tinode.MSG_DELETE_AGE = 'msgDelAge';
 Tinode.URI_TOPIC_ID_PREFIX = 'tinode:///id/';
 Tinode.URI_TOPIC_ALIAS_PREFIX = 'tinode:///alias/';
-Tinode.TAG_ALIAS = _config_js__WEBPACK_IMPORTED_MODULE_1__.TAG_ALIAS;
-Tinode.TAG_EMAIL = _config_js__WEBPACK_IMPORTED_MODULE_1__.TAG_EMAIL;
-Tinode.TAG_PHONE = _config_js__WEBPACK_IMPORTED_MODULE_1__.TAG_PHONE;
+Tinode.TAG_ALIAS = _config_js__WEBPACK_IMPORTED_MODULE_2__.TAG_ALIAS;
+Tinode.TAG_EMAIL = _config_js__WEBPACK_IMPORTED_MODULE_2__.TAG_EMAIL;
+Tinode.TAG_PHONE = _config_js__WEBPACK_IMPORTED_MODULE_2__.TAG_PHONE;
 }();
 /******/ 	return __webpack_exports__;
 /******/ })()

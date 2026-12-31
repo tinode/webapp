@@ -91,7 +91,7 @@ More translations are welcome. See [instructions](https://github.com/tinode/chat
 
 ### Multiple accounts
 
-Open the app in a new tab to sign in to a different account. **Stay logged in** saves credentials for that account and server. A new tab offers saved accounts alongside the login form. Reloading a tab restores its own selection. Signing out removes just that account's saved login and IndexedDB cache. Anyone with access to the browser profile can use its saved accounts.
+Open the app in a new tab to sign in to a different account. **Stay logged in** saves credentials for that account and server. A new tab offers saved accounts alongside the login form. Reloading a tab restores its own selection. Each account can be active in one tab per browser storage partition. Signing in to the same account in another tab disables the previous tab and hides its chats. Use **Sign in** there to return to the account picker. Signing out removes just that account's saved login and IndexedDB cache. Anyone with access to the browser profile can use its saved accounts.
 
 Earlier releases saved a single token and database without a verified owner. Sign in again after upgrading. The app does not import the old cache. Browser push notifications use one device registration, so only one account can receive them at a time.
 
