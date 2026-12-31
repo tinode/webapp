@@ -6367,19 +6367,18 @@ class Topic {
         if (preserveLive && this.findMessage(data.seq)) {
           return;
         }
-        if (data.seq >= this._queuedSeqId) {
-          this._queuedSeqId = data.seq + 1;
-        }
-        if (data.seq > this._maxSeq) {
-          this._maxSeq = data.seq;
-        }
-        if (data.seq < this._minSeq || this._minSeq == 0) {
-          this._minSeq = data.seq;
+        if (data.seq >= _config_js__WEBPACK_IMPORTED_MODULE_3__.LOCAL_SEQID) {
+          this._queuedSeqId = Math.max(this._queuedSeqId, data.seq + 1);
+        } else {
+          count++;
+          this._maxSeq = Math.max(this._maxSeq, data.seq);
+          if (!this._minSeq || data.seq < this._minSeq) {
+            this._minSeq = data.seq;
+          }
         }
         this._messages.put(data);
         this._maybeUpdateMessageVersionsCache(data);
       });
-      count = msgs.length;
       return Promise.all(writes);
     }).then(_ => db.readDelLog(this.name, query)).then(dellog => {
       return dellog.forEach(rec => {

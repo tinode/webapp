@@ -25,4 +25,22 @@ describe.each(['dev', 'prod'])('bundled SDK (%s)', mode => {
       client.dispose();
     }
   });
+
+  test('a restored draft does not advance the server message query', async () => {
+    const client = new Tinode({host: 'example.test', transport: 'ws', storage: null});
+    try {
+      const topic = client.getTopic('grpTest');
+      const draft = topic.createMessage('pending');
+      topic.publishDraft(draft, new Promise(() => {}));
+      const restored = client.getTopic('grpRestored');
+      await restored._loadMessages({
+        readMessages: async () => [draft, {seq: 42, content: 'server'}],
+        readDelLog: async () => []
+      });
+      expect(restored.startMetaQuery().withLaterData(24).build().data.since).toBe(43);
+      expect(restored.findMessage(draft.seq).content).toBe('pending');
+    } finally {
+      client.dispose();
+    }
+  });
 });
