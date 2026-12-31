@@ -4,6 +4,8 @@ importScripts('https://cdn.jsdelivr.net/npm/firebase@13.4.0/firebase-messaging-c
 importScripts('firebase-init.js');
 importScripts('version.js');
 
+const APP_CACHE = 'tinode-app-' + PACKAGE_VERSION;
+
 // Channel to notify the webapp. There is no BroadcastChannel in Safari.
 const webAppChannel = (typeof BroadcastChannel == 'function') ?
   new BroadcastChannel('tinode-sw') : null;
@@ -112,7 +114,8 @@ fbMessaging.onBackgroundMessage(payload => {
       badge: '/img/badge96.png',
       tag: payload.data.topic || undefined,
       data: {
-        topic: payload.data.topic
+        topic: payload.data.topic,
+        to: payload.data.to
       }
     };
     return self.registration.showNotification(title, options);
@@ -128,7 +131,9 @@ self.addEventListener('install', _ => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key != PACKAGE_VERSION).map(key => caches.delete(key)));
+    const obsolete = keys.filter(key => key != APP_CACHE &&
+      (key.startsWith('tinode-app-') || key == PACKAGE_VERSION));
+    await Promise.all(obsolete.map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });
@@ -143,45 +148,40 @@ self.addEventListener('notificationclick', event => {
     return;
   }
 
-  const urlHash = '#/' + data.topic;
-
-  event.waitUntil(self.clients.matchAll({
-    type: 'window',
-    includeUncontrolled: true
-  })
-    .then(windowClients => {
-      let anyClient = null;
-      for (let i = 0; i < windowClients.length; i++) {
-        const url = new URL(windowClients[i].url);
-        if (url.hash.includes(data.topic)) {
-          // Found the Tinode tab with the right topic open.
-          return windowClients[i].focus();
-        } else {
-          // This will be the least recently used tab.
-          anyClient = windowClients[i];
-        }
-      }
-
-      // Found tab with Tinode on a different topic,
-      // navigate to the right topic.
-      if (anyClient) {
-        const url = new URL(anyClient.url);
-        url.hash = urlHash;
-        return anyClient.focus().then(thisClient => {
-          return thisClient.navigate(url);
-        });
-      }
-
-      // Did not find a Tinode browser tab. Open one.
-      const url = new URL(self.location.origin);
-      url.hash = urlHash;
-      return clients.openWindow(url);
-    }));
+  // The same topic can be visible in several accounts. Ask which tab owns push.
+  event.waitUntil((async () => {
+    const tabs = await self.clients.matchAll({type: 'window'});
+    const owners = await Promise.all(tabs.map(tab => new Promise(resolve => {
+      const channel = new MessageChannel();
+      const finish = owns => {
+        clearTimeout(timer);
+        channel.port1.close();
+        resolve(owns ? tab : null);
+      };
+      const timer = setTimeout(() => finish(false), 500);
+      channel.port1.onmessage = reply => finish(reply.data === true);
+      tab.postMessage({type: 'owns-push', to: data.to}, [channel.port2]);
+    })));
+    const owner = owners.find(Boolean);
+    if (!owner) {
+      // No matching session. Let the user select an account.
+      return self.clients.openWindow(self.location.origin);
+    }
+    await owner.focus();
+    owner.postMessage({type: 'open-push', to: data.to, topic: data.topic});
+  })());
 });
 
 // This is needed for 'Add to Home Screen'.
 self.addEventListener('fetch', event => {
   if (event.request.method != 'GET') {
+    return;
+  }
+
+  // Authenticated attachments must never come from the shared app shell cache.
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.searchParams.has('auth') || reqUrl.searchParams.has('secret') ||
+      event.request.headers.has('Authorization') || reqUrl.pathname.startsWith('/v0/')) {
     return;
   }
 
@@ -191,8 +191,7 @@ self.addEventListener('fetch', event => {
   }
 
   event.respondWith((async () => {
-    const cache = await caches.open(PACKAGE_VERSION);
-    const reqUrl = new URL(event.request.url);
+    const cache = await caches.open(APP_CACHE);
 
     // Cache handling strategy: for navigation requests (index.html, index-dev.html)
     // use network-first strategy, for all other requests use cache-first strategy.
@@ -200,11 +199,11 @@ self.addEventListener('fetch', event => {
     if (event.request.mode == 'navigate') {
       // Network-First Strategy
       return fetchAndCache(event.request, cache, reqUrl)
-        .catch(() => getFromCache(event.request, cache, reqUrl))
+        .catch(() => getFromCache(event.request, cache))
         .catch(() => new Response('Offline text fallback', { status: 503 }));
     } else {
       // Cache-First Strategy
-      return getFromCache(event.request, cache, reqUrl)
+      return getFromCache(event.request, cache)
         .catch(() => fetchAndCache(event.request, cache, reqUrl))
         .catch(() => new Response('', { status: 404 }));
     }
@@ -214,9 +213,8 @@ self.addEventListener('fetch', event => {
 /**
  * Read from cache. Throw an error if item is missing (cache miss).
  */
-async function getFromCache(request, cache, reqUrl) {
-  // Using ignoreSearch=true to read cached attachments despite different auth signatures.
-  const match = await cache.match(request, { ignoreSearch: (self.location.origin == reqUrl.origin) });
+async function getFromCache(request, cache) {
+  const match = await cache.match(request);
   if (!match) {
     throw new Error('Cache miss'); // Rejects the promise to trigger the .catch() block
   }

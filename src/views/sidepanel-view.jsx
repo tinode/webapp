@@ -163,6 +163,8 @@ class SidepanelView extends React.PureComponent {
             login={this.props.login}
             disabled={this.props.loginDisabled}
             persist={this.props.persist}
+            savedAccounts={this.props.savedAccounts}
+            onResumeAccount={this.props.onResumeAccount}
             onLogin={this.props.onLoginRequest}
             onPersistenceChange={this.props.onPersistenceChange} /> :
 
@@ -170,6 +172,8 @@ class SidepanelView extends React.PureComponent {
           <Suspense fallback={<div className="panel-form-row"><FormattedMessage id="loading_note"
             defaultMessage="Loading..." description="Message shown when component is loading"/></div>}>
             <CreateAccountView
+              persist={this.props.persist}
+              onPersistenceChange={this.props.onPersistenceChange}
               tinode={this.props.tinode}
               reqCredMethod={this.props.reqCredMethod}
               onShowCountrySelector={this.props.onShowCountrySelector}

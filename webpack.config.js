@@ -2,6 +2,8 @@ const CopyPlugin = require('copy-webpack-plugin');
 const path = require('path');
 
 module.exports = (env, argv) => {
+  // Keep the checked-in SDK until the installed package supports per-account IndexedDB.
+  const sdk = env?.sdk || (require('tinode-sdk').IndexedDBAdapter?.prototype.forAccount && 'node_modules/tinode-sdk');
   const mode = argv.mode === 'production' ? 'prod' : 'dev';
   const maxAssetSize = mode === 'prod' ? 360000 : 1512000;
   return {
@@ -57,14 +59,14 @@ module.exports = (env, argv) => {
         return true;
       },
     },
-    plugins: [
+    plugins: sdk ? [
       new CopyPlugin({
         patterns: [
-          { from: `node_modules/tinode-sdk/umd/tinode.${mode}.js`, to: `tinode.${mode}.js` },
-          { from: `node_modules/tinode-sdk/umd/tinode.${mode}.js.map`, to: `tinode.${mode}.js.map` },
+          { from: `${sdk}/umd/tinode.${mode}.js`, to: `tinode.${mode}.js`, info: {minimized: true} },
+          { from: `${sdk}/umd/tinode.${mode}.js.map`, to: `tinode.${mode}.js.map` },
         ],
       }),
-    ],
+    ] : [],
     externalsType: 'module',
     externals: {
       'livekit-client': 'var LivekitClient',

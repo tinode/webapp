@@ -47,6 +47,15 @@ export default class LoginView extends React.Component {
 
     return (
       <form id="login-form" onSubmit={this.handleSubmit}>
+        {this.props.savedAccounts.map(({uid, login}) =>
+          <div className="panel-form-row" key={uid}>
+            <button type="button" className="flat-button" disabled={this.props.disabled}
+              onClick={() => this.props.onResumeAccount(uid)}>
+              <FormattedMessage id="button_sign_in" defaultMessage="Sign in"
+                description="Button [Sign In]" /> · {login}
+            </button>
+          </div>
+        )}
         <FormattedMessage id="login_prompt" defaultMessage="Login"
           description="Placeholer for username/login">
         {

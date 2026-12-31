@@ -8,7 +8,6 @@ import CheckBox from '../widgets/checkbox.jsx';
 import PhoneEdit from '../widgets/phone-edit.jsx';
 import VisiblePassword from '../widgets/visible-password.jsx';
 
-import LocalStorageUtil from '../lib/local-storage.js';
 import { imageScaled, blobToBase64, makeImageUrl } from '../lib/blob-helpers.js';
 import { theCard } from '../lib/utils.js';
 import { truncateString } from '../lib/strformat.js';
@@ -32,7 +31,7 @@ export default class CreateAccountView extends React.PureComponent {
       newAvatar: null,
       newAvatarMime: null,
       buttonDisabled: false,
-      saveToken: LocalStorageUtil.getObject('keep-logged-in')
+      saveToken: props.persist
     };
 
     this.handleLoginChange = this.handleLoginChange.bind(this);
@@ -83,7 +82,7 @@ export default class CreateAccountView extends React.PureComponent {
   }
 
   handleToggleSaveToken() {
-    LocalStorageUtil.setObject('keep-logged-in', !this.state.saveToken);
+    this.props.onPersistenceChange(!this.state.saveToken);
     this.setState({saveToken: !this.state.saveToken});
   }
 

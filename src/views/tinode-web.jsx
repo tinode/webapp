@@ -26,6 +26,7 @@ import { CALL_STATE_NONE, CALL_STATE_OUTGOING_INITATED,
 import { PACKAGE_VERSION } from '../version.js';
 import { base64ReEncode, makeImageUrl } from '../lib/blob-helpers.js';
 import { detectServerAddress, isLocalHost, isSecureConnection } from '../lib/host-name.js';
+import AccountStore from '../lib/account-store.js';
 import LocalStorageUtil from '../lib/local-storage.js';
 import HashNavigation from '../lib/navigation.js';
 import { secondsToTime } from '../lib/strformat.js'
@@ -113,6 +114,7 @@ class TinodeWeb extends React.Component {
     this.checkForAppUpdate = this.checkForAppUpdate.bind(this);
     this.handleVisibilityEvent = this.handleVisibilityEvent.bind(this);
     this.handleError = this.handleError.bind(this);
+    this.resumeAccount = this.resumeAccount.bind(this);
     this.handleLoginRequest = this.handleLoginRequest.bind(this);
     this.handlePersistenceChange = this.handlePersistenceChange.bind(this);
     this.handleConnected = this.handleConnected.bind(this);
@@ -205,7 +207,12 @@ class TinodeWeb extends React.Component {
 
   getBlankState() {
     const settings = LocalStorageUtil.getObject('settings') || {};
-    const persist = !!LocalStorageUtil.getObject('keep-logged-in');
+    const endpoint = JSON.parse(sessionStorage.getItem('tinode:endpoint')) || settings;
+    const serverAddress = endpoint.serverAddress || detectServerAddress();
+    const secureConnection = endpoint.secureConnection ?? isSecureConnection();
+    this.accounts = new AccountStore(serverAddress, secureConnection);
+    const persist = !!this.accounts.get(this.accounts.active) ||
+      (JSON.parse(sessionStorage.getItem('keep-logged-in')) ?? !!LocalStorageUtil.getObject('keep-logged-in'));
     if (!settings.wallpaper) {
       const wallpaper = defaultWallpaper();
       settings.wallpaper = wallpaper.name || '';
@@ -218,10 +225,10 @@ class TinodeWeb extends React.Component {
       ready: false,
       // Try to re-login on new connection.
       autoLogin: false,
-      transport: settings.transport || null,
-      serverAddress: settings.serverAddress || detectServerAddress(),
-      secureConnection: settings.secureConnection === undefined ?
-        isSecureConnection() : settings.secureConnection,
+      transport: endpoint.transport || null,
+      serverAddress,
+      secureConnection,
+      savedAccounts: this.accounts.list(),
       serverVersion: "no connection",
       // "On" is the default, so saving the "off" state.
       messageSounds: !settings.messageSoundsOff,
@@ -238,12 +245,12 @@ class TinodeWeb extends React.Component {
       // Default: 'plain' (just Enter)
       sendOnEnter: settings.sendOnEnter || 'plain',
       // Persistent request to enable alerts.
-      desktopAlerts: persist && !!settings.desktopAlerts,
+      desktopAlerts: false,
       // Enable / disable checkbox.
       desktopAlertsEnabled: (isSecureConnection() || isLocalHost()) &&
         (typeof firebaseInitApp != 'undefined') && (typeof navigator != 'undefined') &&
         (typeof FIREBASE_INIT != 'undefined'),
-      firebaseToken: persist ? LocalStorageUtil.getObject('firebase-token') : null,
+      firebaseToken: null,
 
       applicationVisible: !document.hidden,
 
@@ -310,6 +317,12 @@ class TinodeWeb extends React.Component {
   }
 
   componentDidMount() {
+    this.refreshAccounts = () => {
+      if (!this.state.myUserId) {
+        this.setState({savedAccounts: this.accounts.list()});
+      }
+    };
+    window.addEventListener('storage', this.refreshAccounts);
     window.addEventListener('resize', this.handleResize);
     this.handleOnlineOn = _ => { this.handleOnline(true); }
     window.addEventListener('online', this.handleOnlineOn);
@@ -330,10 +343,22 @@ class TinodeWeb extends React.Component {
     this.applyWallpaperSettings(this.state.wallpaper, this.state.wallpaperSize, this.state.wallpaperBlur,
       this.state.colorSchema == 'auto' ? this.state.systemColorSchema : this.state.colorSchema);
 
+    this.handlePushClick = event => {
+      const {type, to, topic} = event.data || {};
+      const uid = this.tinode?.getCurrentUserID();
+      const owns = this.accounts.ownsNotifications(uid) && (!to || to === uid);
+      if (type === 'owns-push') {
+        event.ports[0]?.postMessage(owns);
+      } else if (type === 'open-push' && owns && topic) {
+        HashNavigation.navigateTo(HashNavigation.setUrlTopic('contacts', topic));
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', this.handlePushClick);
+
     // Process background notifications from the service worker.
     if (typeof BroadcastChannel == 'function') {
-      const serviceWorkerChannel = new BroadcastChannel('tinode-sw');
-      serviceWorkerChannel.addEventListener('message', this.handlePushMessage);
+      this.serviceWorkerChannel = new BroadcastChannel('tinode-sw');
+      this.serviceWorkerChannel.addEventListener('message', this.handlePushMessage);
     } else {
       // Safari is broken by design.
       console.warn("Your browser does not support BroadcastChannel. Some features will not be available");
@@ -357,7 +382,7 @@ class TinodeWeb extends React.Component {
     });
 
     new Promise((resolve, reject) => {
-      this.tinode = TinodeWeb.tnSetup(this.state.serverAddress, isSecureConnection(), this.state.transport,
+      this.tinode = TinodeWeb.tnSetup(this.state.serverAddress, this.state.secureConnection, this.state.transport,
         this.props.intl.locale, this.state.persist, resolve);
       this.tinode.onConnect = this.handleConnected;
       this.tinode.onDisconnect = this.handleDisconnect;
@@ -365,28 +390,9 @@ class TinodeWeb extends React.Component {
       this.tinode.onInfoMessage = this.handleInfoMessage;
       this.tinode.onDataMessage = this.handleDataMessage;
     }).then(_ => {
-      // Initialize desktop alerts.
-      if (this.state.desktopAlertsEnabled) {
-        this.initFCMessaging().catch(_ => {
-          // do nothing: handled earlier.
-          // catch needed to pervent unnecessary logging of error.
-        });
-      }
-
-      // Read contacts from cache.
-      this.resetContactList();
-
-      const token = this.state.persist ? LocalStorageUtil.getObject('auth-token') : undefined;
-      if (token) {
-        this.setState({autoLogin: true});
-
-        // When reading from storage, date is returned as string.
-        token.expires = new Date(token.expires);
-        this.tinode.setAuthToken(token);
-        this.tinode.connect().catch(err => {
-          // Socket error
-          this.handleError(err.message, 'err');
-        });
+      // Never pick another tab's most recently saved token.
+      if (this.accounts.active) {
+        this.resumeAccount(this.accounts.active);
       }
 
       // Parse the hash navigation params.
@@ -406,6 +412,11 @@ class TinodeWeb extends React.Component {
   }
 
   componentWillUnmount() {
+    window.removeEventListener('storage', this.refreshAccounts);
+    navigator.serviceWorker?.removeEventListener('message', this.handlePushClick);
+    this.serviceWorkerChannel?.close();
+    this.unsubscribePush?.();
+    this.tinode?.dispose();
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('hashchange', this.handleHashRoute);
     window.removeEventListener('online', this.handleOnlineOn);
@@ -430,16 +441,21 @@ class TinodeWeb extends React.Component {
 
   // Tinode received a push notification from the server.
   handlePushMessage(payload) {
-    this.tinode.oobNotification(payload.data || {});
+    const data = payload.data || payload;
+    const uid = this.tinode.getCurrentUserID();
+    if (uid && this.accounts.ownsNotifications(uid) && (!data.to || data.to === uid)) {
+      this.tinode.oobNotification(data);
+    }
   }
 
   initFCMessaging() {
+    const client = this.tinode;
+    const uid = client.getCurrentUserID();
     const {formatMessage, locale} = this.props.intl;
     const onError = (msg, err) => {
       console.error(msg, err);
       this.handleError(formatMessage(messages.push_init_failed), 'err');
       this.setState({firebaseToken: null});
-      LocalStorageUtil.updateObject('settings', {desktopAlerts: false});
     }
 
     try {
@@ -459,22 +475,17 @@ class TinodeWeb extends React.Component {
         // Request token.
         return TinodeWeb.requestFCMToken(this.fcm, reg);
       }).then(token => {
-        const persist = LocalStorageUtil.getObject('keep-logged-in');
-        if (token != this.state.firebaseToken) {
-          this.tinode.setDeviceToken(token);
-          if (persist) {
-            LocalStorageUtil.setObject('firebase-token', token);
-          }
+        if (client !== this.tinode || !client.isAuthenticated() || !this.accounts.claimNotifications(uid)) {
+          return;
         }
+        this.tinode.setDeviceToken(token);
         this.setState({firebaseToken: token, desktopAlerts: true});
-        if (persist) {
-          LocalStorageUtil.updateObject('settings', {desktopAlerts: true});
-        }
 
         // Handhe FCM pushes
         // (a) for channels always,
         // (b) pushes when the app is in foreground but has no focus.
-        firebaseOnMessage(this.fcm, payload => { this.handlePushMessage(payload); });
+        this.unsubscribePush?.();
+        this.unsubscribePush = firebaseOnMessage(this.fcm, this.handlePushMessage);
       }).catch(err => {
         // SW registration or FCM has failed :(
         onError(err);
@@ -658,8 +669,40 @@ class TinodeWeb extends React.Component {
     this.setState(TinodeWeb.stateForError(err, level, action, actionText));
   }
 
+  resumeAccount(uid) {
+    const saved = this.accounts.get(uid);
+    if (!saved) {
+      this.refreshAccounts();
+      return;
+    }
+    this.resuming = uid;
+    this.tinode.setAuthToken({token: saved.token, expires: new Date(saved.expires)});
+    this.tinode.initStorage();
+    this.setState({autoLogin: true, loginDisabled: true, persist: true, login: saved.login || '', password: ''}, () => {
+      if (this.tinode.isConnected()) {
+        this.doLogin();
+      } else {
+        this.tinode.connect().catch(err => {
+          this.setState({loginDisabled: false});
+          this.handleError(err.message, 'err');
+        });
+      }
+    });
+  }
+
   // User clicked Login button in the side panel.
   handleLoginRequest(login, password) {
+    this.resuming = null;
+    if (this.state.desktopAlertsEnabled && typeof Notification != 'undefined' && Notification.permission == 'default') {
+      // Permission requests need a user gesture. Register the token only after authentication.
+      Notification.requestPermission().then(permission => {
+        const uid = this.tinode.getCurrentUserID();
+        if (permission == 'granted' && this.tinode.isAuthenticated() && !this.fcm && this.accounts.canNotify(uid)) {
+          this.initFCMessaging().catch(() => {});
+        }
+      });
+    }
+    this.tinode.setAuthToken(null);
     this.setState({
       loginDisabled: true,
       login: login,
@@ -678,27 +721,13 @@ class TinodeWeb extends React.Component {
         this.handleError(err.message, 'err');
       });
     }
-
-    if (this.state.desktopAlertsEnabled && !this.state.firebaseToken) {
-      // Firefox and Safari: "The Notification permission may only be requested from inside a
-      // short running user-generated event handler".
-      this.initFCMessaging();
-    }
   }
 
-  // Enable or disable saving the password and IndexedDB.
   handlePersistenceChange(persist) {
-    if (persist) {
-      this.tinode.initStorage().then(_ => {
-        LocalStorageUtil.setObject('keep-logged-in', true);
-        this.setState({persist: true});
-      });
-    } else {
-      this.tinode.clearStorage().then(_ => {
-        LocalStorageUtil.setObject('keep-logged-in', false);
-        this.setState({persist: false});
-      });
-    }
+    // Before authentication the SDK only records the requested persistence mode.
+    sessionStorage.setItem('keep-logged-in', JSON.stringify(persist));
+    this.setState({persist});
+    return persist ? this.tinode.initStorage() : this.tinode.clearStorage();
   }
 
   // Connection succeeded.
@@ -854,9 +883,21 @@ class TinodeWeb extends React.Component {
   handleLoginSuccessful() {
     this.handleError();
 
-    // Refresh authentication token.
-    if (LocalStorageUtil.getObject('keep-logged-in')) {
-      LocalStorageUtil.setObject('auth-token', this.tinode.getAuthToken());
+    const uid = this.tinode.getCurrentUserID();
+    if (!this.tinode.isAuthenticated() || !uid) {
+      return;
+    }
+    if (this.state.persist) {
+      this.accounts.save(uid, this.tinode.getAuthToken(), this.state.login);
+    } else {
+      this.accounts.deselect();
+    }
+    this.resuming = null;
+    // The SDK restores this account's topics before resolving login.
+    this.resetContactList();
+    if (this.state.desktopAlertsEnabled && !this.fcm && this.accounts.canNotify(uid) &&
+        typeof Notification != 'undefined' && Notification.permission === 'granted') {
+      this.initFCMessaging().catch(() => {});
     }
 
     // On reconnect, requestedTopic is undefined but topicSelected may still be set.
@@ -886,7 +927,7 @@ class TinodeWeb extends React.Component {
         build()
       ).catch(err => {
         this.tinode.disconnect();
-        localStorage.removeItem('auth-token');
+        this.accounts.forget(uid);
         this.handleError(err.message, 'err');
         HashNavigation.navigateTo('');
       }).finally(_ => {
@@ -1256,6 +1297,7 @@ class TinodeWeb extends React.Component {
 
   // Actual registration of a new account.
   handleNewAccountRequest(login_, password_, public_, cred_, tags_) {
+    this.setState({login: login_});
     // Clear old error, if any.
     this.handleError();
 
@@ -1366,12 +1408,13 @@ class TinodeWeb extends React.Component {
     const secureConnection = settings.secureConnection === undefined ?
       this.state.secureConnection : settings.secureConnection;
     if (this.tinode) {
-      this.tinode.clearStorage();
       this.tinode.onDisconnect = undefined;
-      this.tinode.disconnect();
+      this.tinode.dispose();
     }
+    this.accounts = new AccountStore(serverAddress, secureConnection);
+    this.resuming = null;
     this.tinode = TinodeWeb.tnSetup(serverAddress, secureConnection, transport,
-      this.props.intl.locale, LocalStorageUtil.getObject('keep-logged-in'));
+      this.props.intl.locale, this.state.persist);
     this.tinode.onConnect = this.handleConnected;
     this.tinode.onDisconnect = this.handleDisconnect;
     this.tinode.onAutoreconnectIteration = this.handleAutoreconnectIteration;
@@ -1382,12 +1425,12 @@ class TinodeWeb extends React.Component {
       serverAddress: serverAddress,
       transport: transport,
       secureConnection: secureConnection,
+      autoLogin: false,
+      login: '',
+      password: '',
+      savedAccounts: this.accounts.list(),
     });
-    LocalStorageUtil.setObject('settings', {
-      serverAddress: serverAddress,
-      transport: transport,
-      secureConnection: secureConnection,
-    });
+    sessionStorage.setItem('tinode:endpoint', JSON.stringify({serverAddress, transport, secureConnection}));
 
     HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash, ''));
   }
@@ -1406,20 +1449,21 @@ class TinodeWeb extends React.Component {
 
   toggleFCMToken(enabled) {
     if (enabled) {
+      if (!this.accounts.canNotify(this.state.myUserId)) {
+        this.handleError(this.props.intl.formatMessage(messages.push_init_failed), 'warn');
+        return;
+      }
       this.setState({desktopAlerts: null});
       if (!this.state.firebaseToken) {
         this.initFCMessaging();
       } else {
         this.setState({desktopAlerts: true});
-        if (LocalStorageUtil.getObject('keep-logged-in')) {
-          LocalStorageUtil.updateObject('settings', {desktopAlerts: true});
-        }
       }
     } else if (this.state.firebaseToken && this.fcm) {
       firebaseDelToken(this.fcm).catch(err => {
         console.error("Unable to delete token.", err);
       }).finally(_ => {
-        LocalStorageUtil.updateObject('settings', {desktopAlerts: false});
+        this.accounts.releaseNotifications(this.state.myUserId);
         localStorage.removeItem('firebase-token');
         this.setState({desktopAlerts: false, firebaseToken: null});
         // Inform the server that the token was deleted.
@@ -1427,7 +1471,6 @@ class TinodeWeb extends React.Component {
       });
     } else {
       this.setState({desktopAlerts: false, firebaseToken: null});
-      LocalStorageUtil.updateObject('settings', {desktopAlerts: false});
     }
   }
 
@@ -1606,20 +1649,18 @@ class TinodeWeb extends React.Component {
   handleLogout() {
     updateFavicon(0);
 
-    // Remove stored data.
-    localStorage.removeItem('auth-token');
-    localStorage.removeItem('firebase-token');
-    localStorage.removeItem('settings');
-    if (navigator.serviceWorker?.controller) {
-      // Clear caches in the service worker. This is needed to remove cached images and other attachments.
-      navigator.serviceWorker.controller.postMessage(JSON.stringify({type: 'clear-caches'}));
+    const uid = this.state.myUserId || this.resuming;
+    this.accounts.forget(uid);
+    this.resuming = null;
+    if (this.accounts.releaseNotifications(uid)) {
+      localStorage.removeItem('firebase-token');
+      if (this.fcm) {
+        firebaseDelToken(this.fcm).catch(err => console.warn('Failed to delete FCM token on logout', err));
+      }
     }
-    if (this.state.firebaseToken && this.fcm) {
-      // Unsubscribe failures (e.g. 403 token-unsubscribe-failed) should not block logout.
-      firebaseDelToken(this.fcm).catch(err => {
-        console.warn('Failed to delete FCM token on logout', err);
-      });
-    }
+    this.unsubscribePush?.();
+    this.unsubscribePush = null;
+    this.fcm = null;
 
     // Reset color scheme.
     document.documentElement.style.colorScheme = DEFAULT_COLOR_SCHEME == 'auto' ? 'light dark' : DEFAULT_COLOR_SCHEME;
@@ -1631,15 +1672,15 @@ class TinodeWeb extends React.Component {
     if (this.tinode) {
       cleared = this.tinode.clearStorage();
       this.tinode.onDisconnect = undefined;
-      this.tinode.disconnect();
+      this.tinode.dispose();
     } else {
       cleared = Promise.resolve();
     }
     this.setState(this.getBlankState());
 
-    cleared.then(_ => {
-      this.tinode = TinodeWeb.tnSetup(this.state.serverAddress, isSecureConnection(),
-        this.state.transport, this.props.intl.locale, LocalStorageUtil.getObject('keep-logged-in'), _ => {
+    cleared.catch(err => console.warn('Failed to clear account cache', err)).then(_ => {
+      this.tinode = TinodeWeb.tnSetup(this.state.serverAddress, this.state.secureConnection,
+        this.state.transport, this.props.intl.locale, this.state.persist, _ => {
           this.tinode.onConnect = this.handleConnected;
           this.tinode.onDisconnect = this.handleDisconnect;
           this.tinode.onAutoreconnectIteration = this.handleAutoreconnectIteration;
@@ -2240,6 +2281,8 @@ class TinodeWeb extends React.Component {
             onSignUp={this.handleNewAccount}
             onSettings={this.handleSettings}
             onNavigate={this.basicNavigator}
+            savedAccounts={this.state.savedAccounts}
+            onResumeAccount={this.resumeAccount}
             onLoginRequest={this.handleLoginRequest}
             onPersistenceChange={this.handlePersistenceChange}
             onCreateAccount={this.handleNewAccountRequest}

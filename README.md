@@ -88,3 +88,11 @@ More translations are welcome. See [instructions](https://github.com/tinode/chat
 <p align="center">
   <kbd><img src="web-mob-contacts.png" alt="Mobile web: contacts" width=250 /></kbd> <kbd><img src="web-mob-chat.png" alt="Mobile web: chat" width=250 /></kbd> <kbd><img src="web-mob-chat-dark.png" alt="Mobile web: chat dark mode" width=250 /></kbd> <kbd><img src="web-mob-info.png" alt="Mobile web: topic info" width=250 /></kbd> <kbd><img src="web-mob-forward.png" alt="Mobile web: forward message" width=250 /></kbd> <kbd><img src="web-mob-video-call.png" alt="Mobile web: video call" width=250 /></kbd>
 </p>
+
+### Multiple accounts
+
+Open the app in a new tab to sign in to a different account. **Stay logged in** saves credentials for that account and server. A new tab offers saved accounts alongside the login form. Reloading a tab restores its own selection. Signing out removes just that account's saved login and IndexedDB cache. Anyone with access to the browser profile can use its saved accounts.
+
+Earlier releases saved a single token and database without a verified owner. Sign in again after upgrading. The app does not import the old cache. Browser push notifications use one device registration, so only one account can receive them at a time.
+
+The checked-in bundles include the multi-account SDK. To build against a sibling SDK checkout, build its bundles first, then run `npm run build:dev -- --env sdk=../tinode-js` and `npm run build:prod -- --env sdk=../tinode-js`. If the installed SDK predates account isolation, the default build keeps the checked-in SDK.
