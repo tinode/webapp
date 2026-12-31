@@ -1,5 +1,5 @@
-export const __webpack_esm_ids__ = ["src_widgets_phone-country-selector_jsx"];
-export const __webpack_esm_modules__ = {
+export const __webpack_esm_ids__ = ["src_widgets_phone-country-selector_jsx"],
+__webpack_esm_modules__ = {
 
 /***/ "./src/widgets/phone-country-selector.jsx"
 /*!************************************************!*\

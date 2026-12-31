@@ -2,8 +2,8 @@ import * as __WEBPACK_EXTERNAL_MODULE_react__ from "react";
 import * as __WEBPACK_EXTERNAL_MODULE_react_dom_client_4cb20cd7__ from "react-dom/client";
 import * as __WEBPACK_EXTERNAL_MODULE_react_intl_original_31781609__ from "react-intl-original";
 import * as __WEBPACK_EXTERNAL_MODULE_react_jsx_dev_runtime_17c56db1__ from "react/jsx-dev-runtime";
-export const __webpack_esm_ids__ = ["index"];
-export const __webpack_esm_modules__ = {
+export const __webpack_esm_ids__ = ["index"],
+__webpack_esm_modules__ = {
 
 /***/ "./node_modules/@firebase/util/dist/index.esm.js"
 /*!*******************************************************!*\
@@ -615,6 +615,79 @@ const getDefaultsFromEnvVariable = () => {
         return JSON.parse(defaultsJsonString);
     }
 };
+const LOOPBACK_HOSTNAME_RE = /^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*localhost|127\.0\.0\.1|\[::1\]|::1)$/i;
+const LOOPBACK_HOST_RE = /^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*localhost|127\.0\.0\.1|\[::1\]):(\d{1,5})$/i;
+const loggedCookieWarnings = new Set();
+function warnAboutCookieOnce(message) {
+    if (!loggedCookieWarnings.has(message)) {
+        loggedCookieWarnings.add(message);
+        console.warn(`[@firebase/util] ${message}`);
+    }
+}
+function isLoopbackHostWithPort(host) {
+    if (typeof host !== 'string') {
+        return false;
+    }
+    const match = LOOPBACK_HOST_RE.exec(host);
+    if (!match) {
+        return false;
+    }
+    const port = Number(match[1]);
+    return port >= 1 && port <= 65535;
+}
+/**
+ * Sanitize configuration loaded from the `__FIREBASE_DEFAULTS__` cookie.
+ * Cookies can be set by sibling subdomains or on non-HSTS origins, so unlike
+ * `globalThis` or environment-variable defaults they are not a trusted
+ * same-origin source. Preserve `config` (and experimental settings such as
+ * `_authTokenSyncURL`, which Auth restricts to same-origin) for deployed
+ * Firebase Web Frameworks apps, strip `forceEnvironment`, and honor
+ * `emulatorHosts` only when both the current page and each target emulator
+ * host are loopback addresses.
+ */
+function sanitizeCookieDefaults(defaults) {
+    if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) {
+        return undefined;
+    }
+    const sanitized = defaults;
+    if ('forceEnvironment' in sanitized) {
+        warnAboutCookieOnce('Ignoring `forceEnvironment` in the __FIREBASE_DEFAULTS__ cookie.');
+        delete sanitized.forceEnvironment;
+    }
+    if ('emulatorHosts' in sanitized) {
+        const pageHostname = typeof location !== 'undefined' && location
+            ? location.hostname
+            : document.location?.hostname;
+        if (!pageHostname || !LOOPBACK_HOSTNAME_RE.test(pageHostname)) {
+            warnAboutCookieOnce(`Ignoring \`emulatorHosts\` in the __FIREBASE_DEFAULTS__ cookie because ` +
+                `'${pageHostname || 'unknown'}' is not a loopback address, so the SDK ` +
+                `will connect to production services. Call connect*Emulator() to use ` +
+                `the emulators here.`);
+            delete sanitized.emulatorHosts;
+        }
+        else if (!sanitized.emulatorHosts ||
+            typeof sanitized.emulatorHosts !== 'object' ||
+            Array.isArray(sanitized.emulatorHosts)) {
+            delete sanitized.emulatorHosts;
+        }
+        else {
+            for (const product of Object.keys(sanitized.emulatorHosts)) {
+                const host = sanitized.emulatorHosts[product];
+                if (!isLoopbackHostWithPort(host)) {
+                    warnAboutCookieOnce(`Ignoring \`emulatorHosts.${product}\` in the __FIREBASE_DEFAULTS__ ` +
+                        `cookie because '${String(host)}' is not a loopback host, so ` +
+                        `'${product}' will connect to production. Call connect*Emulator() ` +
+                        `to use an emulator on another host.`);
+                    delete sanitized.emulatorHosts[product];
+                }
+            }
+            if (Object.keys(sanitized.emulatorHosts).length === 0) {
+                delete sanitized.emulatorHosts;
+            }
+        }
+    }
+    return Object.keys(sanitized).length > 0 ? sanitized : undefined;
+}
 const getDefaultsFromCookie = () => {
     if (typeof document === 'undefined') {
         return;
@@ -629,7 +702,7 @@ const getDefaultsFromCookie = () => {
         return;
     }
     const decoded = match && base64Decode(match[1]);
-    return decoded && JSON.parse(decoded);
+    return decoded ? sanitizeCookieDefaults(JSON.parse(decoded)) : undefined;
 };
 /**
  * Get the __FIREBASE_DEFAULTS__ object. It checks in order:
@@ -2311,7 +2384,7 @@ async function generateSHA256Hash(input) {
     return hexHash;
 }
 
-;
+
 //# sourceMappingURL=index.esm.js.map
 
 
@@ -3588,7 +3661,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ });
 /* harmony import */ var react__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! react */ "react");
 /* harmony import */ var react_intl_original__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! react-intl-original */ "react-intl-original");
-/* harmony reexport (unknown) */ var __WEBPACK_REEXPORT_OBJECT__ = {};
+/* harmony reexport (unknown) */ var __WEBPACK_REEXPORT_OBJECT__ = Object.create(null);
 /* harmony reexport (unknown) */ for(const __WEBPACK_IMPORT_KEY__ in react_intl_original__WEBPACK_IMPORTED_MODULE_1__) if(["injectIntl","default"].indexOf(__WEBPACK_IMPORT_KEY__) < 0) __WEBPACK_REEXPORT_OBJECT__[__WEBPACK_IMPORT_KEY__] = () => react_intl_original__WEBPACK_IMPORTED_MODULE_1__[__WEBPACK_IMPORT_KEY__]
 /* harmony reexport (unknown) */ __webpack_require__.d(__webpack_exports__, __WEBPACK_REEXPORT_OBJECT__);
 
@@ -6928,7 +7001,7 @@ class TinodeWeb extends react__WEBPACK_IMPORTED_MODULE_0__["default"].Component 
     if (this.sessionReplaced) {
       return;
     }
-    ;(0,_lib_utils_js__WEBPACK_IMPORTED_MODULE_19__.updateFavicon)(0);
+    (0,_lib_utils_js__WEBPACK_IMPORTED_MODULE_19__.updateFavicon)(0);
     const uid = this.state.myUserId || this.resuming;
     this.accounts.forget(uid);
     this.resuming = null;
@@ -8221,7 +8294,7 @@ class AvatarCrop extends react__WEBPACK_IMPORTED_MODULE_0__["default"].PureCompo
     });
   }
   handleSubmit() {
-    ;(0,_lib_blob_helpers_js__WEBPACK_IMPORTED_MODULE_3__.imageCrop)(this.props.mime, this.props.avatar, this.state.left, this.state.top, this.state.width, this.state.height, this.state.scale).then(img => {
+    (0,_lib_blob_helpers_js__WEBPACK_IMPORTED_MODULE_3__.imageCrop)(this.props.mime, this.props.avatar, this.state.left, this.state.top, this.state.width, this.state.height, this.state.scale).then(img => {
       this.props.onSubmit(img.mime, img.blob, img.width, img.height);
     }).catch(err => {
       this.props.onError(err);
@@ -12872,7 +12945,7 @@ function isVersionServiceProvider(provider) {
 }
 
 const name$r = "@firebase/app";
-const version$1 = "0.16.7";
+const version$1 = "0.16.8";
 
 /**
  * @license
@@ -12945,7 +13018,7 @@ const name$2 = "@firebase/ai";
 const name$1 = "@firebase/firestore-compat";
 
 const name = "firebase";
-const version = "13.4.0";
+const version = "13.5.0";
 
 /**
  * @license
@@ -13651,7 +13724,7 @@ function onLog(logCallback, options) {
     if (logCallback !== null && typeof logCallback !== 'function') {
         throw ERROR_FACTORY.create("invalid-log-argument" /* AppError.INVALID_LOG_ARGUMENT */);
     }
-    ;(0,_firebase_logger__WEBPACK_IMPORTED_MODULE_1__.setUserLogHandler)(logCallback, options);
+    (0,_firebase_logger__WEBPACK_IMPORTED_MODULE_1__.setUserLogHandler)(logCallback, options);
 }
 /**
  * Sets log level for all Firebase SDKs.
@@ -13663,7 +13736,7 @@ function onLog(logCallback, options) {
  * @public
  */
 function setLogLevel(logLevel) {
-    ;(0,_firebase_logger__WEBPACK_IMPORTED_MODULE_1__.setLogLevel)(logLevel);
+    (0,_firebase_logger__WEBPACK_IMPORTED_MODULE_1__.setLogLevel)(logLevel);
 }
 
 /**
@@ -14227,6 +14300,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   Component: () => (/* binding */ Component),
 /* harmony export */   ComponentContainer: () => (/* binding */ ComponentContainer),
+/* harmony export */   ComponentType: () => (/* binding */ ComponentType),
+/* harmony export */   InstantiationMode: () => (/* binding */ InstantiationMode),
 /* harmony export */   Provider: () => (/* binding */ Provider)
 /* harmony export */ });
 /* harmony import */ var _firebase_util__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! @firebase/util */ "./node_modules/@firebase/util/dist/index.esm.js");
@@ -14636,7 +14711,44 @@ class ComponentContainer {
     }
 }
 
-;
+/**
+ * @license
+ * Copyright 2019 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+var InstantiationMode;
+(function (InstantiationMode) {
+    InstantiationMode["LAZY"] = "LAZY";
+    InstantiationMode["EAGER"] = "EAGER";
+    InstantiationMode["EXPLICIT"] = "EXPLICIT"; // component needs to be initialized explicitly by calling Provider.initialize()
+})(InstantiationMode || (InstantiationMode = {}));
+/**
+ * PUBLIC: A public component provides a set of public APIs to customers. A service namespace will be patched
+ * onto `firebase` namespace. Assume the component name is `test`, customers will be able
+ * to get the service by calling `firebase.test()` or `app.test()` where `app` is a `FirebaseApp` instance.
+ *
+ * PRIVATE: A private component provides a set of private APIs that are used internally by other
+ * Firebase SDKs. No service namespace is created in `firebase` namespace and customers have no way to get them.
+ */
+var ComponentType;
+(function (ComponentType) {
+    ComponentType["PUBLIC"] = "PUBLIC";
+    ComponentType["PRIVATE"] = "PRIVATE";
+    ComponentType["VERSION"] = "VERSION";
+})(ComponentType || (ComponentType = {}));
+
+
 //# sourceMappingURL=index.esm.js.map
 
 
@@ -14666,7 +14778,7 @@ __webpack_require__.r(__webpack_exports__);
 
 
 const name = "@firebase/installations";
-const version = "0.6.24";
+const version = "0.6.25";
 
 /**
  * @license
@@ -16077,7 +16189,7 @@ function setUserLogHandler(logCallback, options) {
     }
 }
 
-;
+
 //# sourceMappingURL=index.esm.js.map
 
 
@@ -16521,7 +16633,7 @@ function getKey({ appConfig }) {
 }
 
 const name = "@firebase/messaging";
-const version = "0.13.3";
+const version = "0.13.4";
 
 /**
  * @license
@@ -18134,7 +18246,7 @@ __webpack_require__.r(__webpack_exports__);
 
 
 var name = "firebase";
-var version = "13.4.0";
+var version = "13.5.1";
 
 /**
  * @license
@@ -18285,7 +18397,7 @@ function getMethod(target, prop) {
     cachedMethods.set(prop, method);
     return method;
 }
-;(0,_wrap_idb_value_js__WEBPACK_IMPORTED_MODULE_0__.r)((oldTraps) => ({
+(0,_wrap_idb_value_js__WEBPACK_IMPORTED_MODULE_0__.r)((oldTraps) => ({
     ...oldTraps,
     get: (target, prop, receiver) => getMethod(target, prop) || oldTraps.get(target, prop, receiver),
     has: (target, prop) => !!getMethod(target, prop) || oldTraps.has(target, prop),

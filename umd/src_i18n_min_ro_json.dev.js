@@ -1,5 +1,5 @@
-export const __webpack_esm_ids__ = ["src_i18n_min_ro_json"];
-export const __webpack_esm_modules__ = {
+export const __webpack_esm_ids__ = ["src_i18n_min_ro_json"],
+__webpack_esm_modules__ = {
 
 /***/ "./src/i18n.min/ro.json"
 /*!******************************!*\

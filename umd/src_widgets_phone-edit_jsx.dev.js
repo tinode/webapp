@@ -1,5 +1,5 @@
-export const __webpack_esm_ids__ = ["src_widgets_phone-edit_jsx"];
-export const __webpack_esm_modules__ = {
+export const __webpack_esm_ids__ = ["src_widgets_phone-edit_jsx"],
+__webpack_esm_modules__ = {
 
 /***/ "./src/widgets/phone-edit.jsx"
 /*!************************************!*\

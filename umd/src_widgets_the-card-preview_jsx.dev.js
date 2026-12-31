@@ -1,5 +1,5 @@
-export const __webpack_esm_ids__ = ["src_widgets_the-card-preview_jsx"];
-export const __webpack_esm_modules__ = {
+export const __webpack_esm_ids__ = ["src_widgets_the-card-preview_jsx"],
+__webpack_esm_modules__ = {
 
 /***/ "./src/widgets/the-card-preview.jsx"
 /*!******************************************!*\

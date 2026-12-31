@@ -1,5 +1,5 @@
-export const __webpack_esm_ids__ = ["src_widgets_image-preview_jsx"];
-export const __webpack_esm_modules__ = {
+export const __webpack_esm_ids__ = ["src_widgets_image-preview_jsx"],
+__webpack_esm_modules__ = {
 
 /***/ "./src/widgets/image-preview.jsx"
 /*!***************************************!*\

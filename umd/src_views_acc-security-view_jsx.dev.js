@@ -1,5 +1,5 @@
-export const __webpack_esm_ids__ = ["src_views_acc-security-view_jsx"];
-export const __webpack_esm_modules__ = {
+export const __webpack_esm_ids__ = ["src_views_acc-security-view_jsx"],
+__webpack_esm_modules__ = {
 
 /***/ "./src/views/acc-security-view.jsx"
 /*!*****************************************!*\

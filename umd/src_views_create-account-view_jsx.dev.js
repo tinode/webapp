@@ -1,5 +1,5 @@
-export const __webpack_esm_ids__ = ["src_views_create-account-view_jsx"];
-export const __webpack_esm_modules__ = {
+export const __webpack_esm_ids__ = ["src_views_create-account-view_jsx"],
+__webpack_esm_modules__ = {
 
 /***/ "./src/views/create-account-view.jsx"
 /*!*******************************************!*\
