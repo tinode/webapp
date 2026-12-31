@@ -5569,14 +5569,18 @@ class Topic {
         } else {
           this.flushMessage(rec.low);
         }
+      });
+      tosend.forEach(rec => {
         this._messages.put({
           seq: rec.low,
           low: rec.low,
-          hi: rec.hi,
+          hi: rec.hi || rec.low + 1,
           _deleted: true
         });
       });
-      this._tinode._db.addDelLog(this.name, ctrl.params.del, ranges);
+      if (tosend.length) {
+        this._tinode._db.addDelLog(this.name, ctrl.params.del, tosend);
+      }
       if (this.onData) {
         this.onData();
       }
@@ -6382,6 +6386,9 @@ class Topic {
       return Promise.all(writes);
     }).then(_ => db.readDelLog(this.name, query)).then(dellog => {
       return dellog.forEach(rec => {
+        if (rec.low >= _config_js__WEBPACK_IMPORTED_MODULE_3__.LOCAL_SEQID) {
+          return;
+        }
         this._messages.put({
           seq: rec.low,
           low: rec.low,
