@@ -623,9 +623,6 @@ class Connection {
     clearTimeout(this.#boffTimer);
     const timeout = _config_js__WEBPACK_IMPORTED_MODULE_1__.BACKOFF_BASE * (Math.pow(2, this.#boffIteration) * (1.0 + _config_js__WEBPACK_IMPORTED_MODULE_1__.BACKOFF_JITTER * Math.random()));
     this.#boffIteration = this.#boffIteration >= _config_js__WEBPACK_IMPORTED_MODULE_1__.BACKOFF_MAX_ITER ? this.#boffIteration : this.#boffIteration + 1;
-    if (this.onAutoreconnectIteration) {
-      this.onAutoreconnectIteration(timeout);
-    }
     this.#boffTimer = setTimeout(_ => {
       this.#boffTimer = null;
       Connection.#log(`Reconnecting, iter=${this.#boffIteration}, timeout=${timeout}`);
@@ -635,6 +632,9 @@ class Connection {
         this.onAutoreconnectIteration(-1);
       }
     }, timeout);
+    if (this.onAutoreconnectIteration) {
+      this.onAutoreconnectIteration(timeout);
+    }
   }
   #boffAttempt() {
     const prom = this.connect();
@@ -941,10 +941,14 @@ class DB {
   isReady() {
     return !!this.#adapter && this.#adapter.isOpen();
   }
-  updTopic(topic) {
+  updTopic(topic, active = false) {
     return this.#run('updTopic', undefined, adapter => {
       if (adapter.mergeTopic) {
-        return adapter.mergeTopic(DB.#serializeTopic(null, topic));
+        const patch = DB.#serializeTopic(null, topic);
+        if (!active) {
+          delete patch._deleted;
+        }
+        return adapter.mergeTopic(patch);
       }
       return adapter.getTopic(topic.name).then(src => adapter.putTopic(DB.#serializeTopic(src, topic)));
     });
@@ -3038,6 +3042,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "default": function() { return /* binding */ IndexedDBAdapter; }
 /* harmony export */ });
 /* harmony import */ var _storage_adapter_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./storage-adapter.js */ "./src/storage-adapter.js");
+/* harmony import */ var _config_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./config.js */ "./src/config.js");
+
 
 
 
@@ -3240,6 +3246,19 @@ class IndexedDBAdapter {
     return this.#delete('subscription', [topic, uid]);
   }
   putMessage(record) {
+    if (record.seq >= _config_js__WEBPACK_IMPORTED_MODULE_1__.LOCAL_SEQID) {
+      return this.#exec(['topic', 'message'], 'readwrite', trx => {
+        const topics = trx.objectStore('topic');
+        topics.getKey(record.topic).onsuccess = event => {
+          if (event.target.result === undefined) {
+            topics.add({
+              name: record.topic
+            });
+          }
+        };
+        trx.objectStore('message').put(record);
+      });
+    }
     return this.#put('message', record);
   }
   updateMessageStatus(topic, seq, status) {
@@ -3499,7 +3518,9 @@ class KeyValueAdapter extends _memory_adapter_js__WEBPACK_IMPORTED_MODULE_0__["d
   open() {
     return this.#enqueue(async _ => {
       const keys = (await this.#store.getAllKeys()).filter(key => key.startsWith(this.#prefix));
-      for (const [key, raw] of await this.#readAll(keys)) {
+      const entries = await this.#readAll(keys);
+      await super.destroy();
+      for (const [key, raw] of entries) {
         await this.#restore(key.slice(this.#prefix.length), parse(raw));
       }
       await super.open();
@@ -3938,7 +3959,8 @@ class TopicMe extends _topic_js__WEBPACK_IMPORTED_MODULE_2__["default"] {
           delete topic._new;
         }
         cont = (0,_utils_js__WEBPACK_IMPORTED_MODULE_3__.mergeObj)(topic, sub);
-        this._tinode._db.updTopic(cont);
+        cont._deleted = false;
+        this._tinode._db.updTopic(cont, true);
         if (_topic_js__WEBPACK_IMPORTED_MODULE_2__["default"].isP2PTopicName(topicName)) {
           this._cachePutUser(topicName, cont);
           this._tinode._db.updUser(topicName, cont.public);
@@ -4086,7 +4108,7 @@ class TopicMe extends _topic_js__WEBPACK_IMPORTED_MODULE_2__["default"] {
           dummy.topic = pres.src;
           dummy.online = false;
           dummy.acs = acs;
-          this._tinode._db.updTopic(dummy);
+          this._tinode._db.updTopic(dummy, true);
         }
       } else if (pres.what == 'tags') {
         this.getMeta(this.startMetaQuery().withTags().build());
@@ -4094,7 +4116,7 @@ class TopicMe extends _topic_js__WEBPACK_IMPORTED_MODULE_2__["default"] {
         this.getMeta(this.startMetaQuery().withOneSub(undefined, pres.src).build());
         const dummy = this._tinode.getTopic(pres.src);
         dummy._deleted = false;
-        this._tinode._db.updTopic(dummy);
+        this._tinode._db.updTopic(dummy, true);
       }
       this._refreshContact(pres.what, cont);
     }
@@ -5239,6 +5261,7 @@ class Topic {
           this._processMetaDesc(setParams.desc);
         }
       }
+      this._tinode._db.markTopicAsDeleted(this.name, false);
       return ctrl;
     });
   }
@@ -5339,7 +5362,9 @@ class Topic {
     clearTimeout(this._delayedLeaveTimer);
     this._delayedLeaveTimer = setTimeout(_ => {
       this._delayedLeaveTimer = null;
-      this.leave(unsub);
+      if (this._isCurrent()) {
+        this.leave(unsub);
+      }
     }, delay);
   }
   getMeta(params) {
@@ -6020,7 +6045,9 @@ class Topic {
       clearTimeout(this._recvNotificationTimer);
       this._recvNotificationTimer = setTimeout(_ => {
         this._recvNotificationTimer = null;
-        this.noteRecv(this._maxSeq);
+        if (this._isCurrent()) {
+          this.noteRecv(this._maxSeq);
+        }
       }, _config_js__WEBPACK_IMPORTED_MODULE_3__.RECV_TIMEOUT);
     }
     if (data.seq < this._minSeq || this._minSeq == 0) {
@@ -6318,12 +6345,28 @@ class Topic {
   _getQueuedSeqId() {
     return this._queuedSeqId++;
   }
-  _loadMessages(db, query) {
+  _loadMessages(db, query, preserveLive = false) {
     query = query || {};
     query.limit = query.limit || _config_js__WEBPACK_IMPORTED_MODULE_3__.DEFAULT_MESSAGES_PAGE;
     let count = 0;
     return db.readMessages(this.name, query).then(msgs => {
+      const writes = [];
+      if (preserveLive) {
+        const highest = msgs[0]?.seq || 0;
+        this._messages.forEach(msg => {
+          if (msg.seq >= _config_js__WEBPACK_IMPORTED_MODULE_3__.LOCAL_SEQID) {
+            if (highest >= _config_js__WEBPACK_IMPORTED_MODULE_3__.LOCAL_SEQID) {
+              msg.seq += highest + 1 - _config_js__WEBPACK_IMPORTED_MODULE_3__.LOCAL_SEQID;
+              this._queuedSeqId = Math.max(this._queuedSeqId, msg.seq + 1);
+            }
+            writes.push(db.addMessage(msg));
+          }
+        });
+      }
       msgs.forEach(data => {
+        if (preserveLive && this.findMessage(data.seq)) {
+          return;
+        }
         if (data.seq >= this._queuedSeqId) {
           this._queuedSeqId = data.seq + 1;
         }
@@ -6337,6 +6380,7 @@ class Topic {
         this._maybeUpdateMessageVersionsCache(data);
       });
       count = msgs.length;
+      return Promise.all(writes);
     }).then(_ => db.readDelLog(this.name, query)).then(dellog => {
       return dellog.forEach(rec => {
         this._messages.put({
@@ -6980,6 +7024,8 @@ class Tinode {
   _db = null;
   #indexedDB = null;
   #cacheOwner = null;
+  #cacheLoading = null;
+  #topicGeneration = 0;
   #session = null;
   #netInfoUnsubscribe = null;
   #disposed = false;
@@ -7048,15 +7094,27 @@ class Tinode {
       onComplete?.(err);
     });
   }
-  async #loadCache(db) {
+  async #loadCache(db, preserveLive = false) {
     await db.initDatabase();
     const topics = await db.mapTopics();
     if (db !== this._db || this.#disposed) {
       return;
     }
     const pending = [];
+    if (preserveLive) {
+      const saved = new Set(topics.map(data => data.name));
+      this.#cacheMap('topic', topic => {
+        if (!saved.has(topic.name) && topic._queuedSeqId > _config_js__WEBPACK_IMPORTED_MODULE_2__.LOCAL_SEQID) {
+          pending.push(topic._loadMessages(db, null, true));
+        }
+      });
+    }
     for (const data of topics) {
       const topic = this.getTopic(data.name);
+      if (preserveLive && (!topic._new || topic.updated || topic.public || topic.private || topic.messageCount())) {
+        pending.push(topic._loadMessages(db, null, true));
+        continue;
+      }
       db.deserializeTopic(topic, data);
       delete topic._new;
       pending.push(db.maxDelId(topic.name).then(clear => {
@@ -7070,7 +7128,7 @@ class Tinode {
       }));
     }
     pending.push(db.mapUsers(data => {
-      if (db === this._db) {
+      if (db === this._db && !(preserveLive && this.#cacheGet('user', data.uid))) {
         this.#cachePut('user', data.uid, (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.mergeObj)({}, data.public));
       }
     }));
@@ -7081,6 +7139,7 @@ class Tinode {
       return;
     }
     if (this.#cacheOwner) {
+      this.#topicGeneration++;
       this._cache = {};
       this._login = null;
       this._db.closeDatabase().catch(err => this.logger("Failed to close account cache:", err));
@@ -7090,9 +7149,19 @@ class Tinode {
       uid
     };
     this._db = new _db_js__WEBPACK_IMPORTED_MODULE_5__["default"](this.logger, this.logger, this.#indexedDB.forAccount(server, uid));
+    this.#cacheLoading = null;
     if (this._persist) {
-      await this.#loadCache(this._db);
+      await this.#restoreAccount();
     }
+  }
+  #restoreAccount(preserveLive = false) {
+    const db = this._db;
+    this.#cacheLoading = this.#loadCache(db, preserveLive).finally(() => {
+      if (db === this._db) {
+        this.#cacheLoading = null;
+      }
+    });
+    return this.#cacheLoading;
   }
   logger(str, ...args) {
     if (this._loggingEnabled) {
@@ -7167,6 +7236,7 @@ class Tinode {
       if (this.onMessage) {
         this.onMessage(pkt);
       }
+      const generation = this.#topicGeneration;
       if (pkt.ctrl) {
         if (this.onCtrlMessage) {
           this.onCtrlMessage(pkt.ctrl);
@@ -7175,7 +7245,7 @@ class Tinode {
           this.#execPromise(pkt.ctrl.id, pkt.ctrl.code, pkt.ctrl, pkt.ctrl.text);
         }
         setTimeout(_ => {
-          if (this.#disposed) {
+          if (this.#disposed || generation !== this.#topicGeneration) {
             return;
           }
           if (pkt.ctrl.code == 205 && pkt.ctrl.text == 'evicted') {
@@ -7202,7 +7272,7 @@ class Tinode {
         }, 0);
       } else {
         setTimeout(_ => {
-          if (this.#disposed) {
+          if (this.#disposed || generation !== this.#topicGeneration) {
             return;
           }
           if (pkt.meta) {
@@ -7248,6 +7318,9 @@ class Tinode {
     }
   }
   #connectionOpen() {
+    if (this.#disposed) {
+      return;
+    }
     if (!this._expirePromises) {
       this._expirePromises = setInterval(_ => {
         const err = new _comm_error_js__WEBPACK_IMPORTED_MODULE_3__["default"]("timeout", 504);
@@ -7419,9 +7492,19 @@ class Tinode {
     }
   }
   #attachCacheToTopic(topic) {
-    topic._tinode = this;
+    const generation = this.#topicGeneration;
+    topic._isCurrent = () => generation === this.#topicGeneration;
+    const client = () => {
+      if (!topic._isCurrent()) {
+        throw new _comm_error_js__WEBPACK_IMPORTED_MODULE_3__["default"]("Account changed", 409);
+      }
+      return this;
+    };
+    Object.defineProperty(topic, '_tinode', {
+      get: client
+    });
     topic._cacheGetUser = uid => {
-      const pub = this.#cacheGet('user', uid);
+      const pub = client().#cacheGet('user', uid);
       if (pub) {
         return {
           user: uid,
@@ -7431,16 +7514,16 @@ class Tinode {
       return undefined;
     };
     topic._cachePutUser = (uid, user) => {
-      this.#cachePut('user', uid, (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.mergeObj)({}, user.public));
+      client().#cachePut('user', uid, (0,_utils_js__WEBPACK_IMPORTED_MODULE_16__.mergeObj)({}, user.public));
     };
     topic._cacheDelUser = uid => {
-      this.#cacheDel('user', uid);
+      client().#cacheDel('user', uid);
     };
     topic._cachePutSelf = _ => {
-      this.#cachePut('topic', topic.name, topic);
+      client().#cachePut('topic', topic.name, topic);
     };
     topic._cacheDelSelf = _ => {
-      this.#cacheDel('topic', topic.name);
+      client().#cacheDel('topic', topic.name);
     };
   }
   #sessionReplaced() {
@@ -7662,15 +7745,22 @@ class Tinode {
     }
   }
   clearStorage() {
+    const persistent = this._persist;
     this._persist = false;
-    if (this.#cacheOwner || this._db.isReady()) {
+    if (persistent && !this.#disposed && (this.#cacheOwner || this._db.isReady())) {
       return this._db.deleteDatabase();
     }
     return Promise.resolve();
   }
   initStorage() {
     this._persist = true;
+    if (this.#cacheLoading) {
+      return this.#cacheLoading;
+    }
     if (!this._db.isReady()) {
+      if (this.#cacheOwner) {
+        return this.#restoreAccount(true);
+      }
       return this._db.initDatabase();
     }
     return Promise.resolve();
@@ -7745,6 +7835,9 @@ class Tinode {
   hello() {
     const pkt = this.#initPacket('hi');
     return this.#send(pkt, pkt.hi.id).then(ctrl => {
+      if (this.#disposed) {
+        return ctrl;
+      }
       this._connection.backoffReset();
       if (ctrl.params) {
         this._serverInfo = ctrl.params;
