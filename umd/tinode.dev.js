@@ -878,15 +878,28 @@ class DB {
     return !!this.#adapter && this.#adapter.isOpen();
   }
   updTopic(topic) {
-    return this.#run('updTopic', undefined, adapter => adapter.getTopic(topic.name).then(src => adapter.putTopic(DB.#serializeTopic(src, topic))));
+    return this.#run('updTopic', undefined, adapter => {
+      if (adapter.mergeTopic) {
+        return adapter.mergeTopic(DB.#serializeTopic(null, topic));
+      }
+      return adapter.getTopic(topic.name).then(src => adapter.putTopic(DB.#serializeTopic(src, topic)));
+    });
   }
   markTopicAsDeleted(name, deleted) {
-    return this.#run('markTopicAsDeleted', undefined, adapter => adapter.getTopic(name).then(topic => {
-      if (topic && topic._deleted != deleted) {
-        topic._deleted = deleted;
-        return adapter.putTopic(topic);
+    return this.#run('markTopicAsDeleted', undefined, adapter => {
+      if (adapter.mergeTopic) {
+        return adapter.mergeTopic({
+          name,
+          _deleted: deleted
+        }, true);
       }
-    }));
+      return adapter.getTopic(name).then(topic => {
+        if (topic && topic._deleted != deleted) {
+          topic._deleted = deleted;
+          return adapter.putTopic(topic);
+        }
+      });
+    });
   }
   remTopic(name) {
     return this.#run('remTopic', undefined, adapter => adapter.removeTopic(name));
@@ -919,7 +932,12 @@ class DB {
     }));
   }
   updSubscription(topicName, uid, sub) {
-    return this.#run('updSubscription', undefined, adapter => adapter.getSubscription(topicName, uid).then(src => adapter.putSubscription(DB.#serializeSubscription(src, topicName, uid, sub))));
+    return this.#run('updSubscription', undefined, adapter => {
+      if (adapter.mergeSubscription) {
+        return adapter.mergeSubscription(DB.#serializeSubscription(null, topicName, uid, sub));
+      }
+      return adapter.getSubscription(topicName, uid).then(src => adapter.putSubscription(DB.#serializeSubscription(src, topicName, uid, sub)));
+    });
   }
   remSubscription(topicName, uid) {
     return this.#run('remSubscription', undefined, adapter => adapter.removeSubscription(topicName, uid));
@@ -3119,6 +3137,9 @@ class IndexedDBAdapter {
   putTopic(record) {
     return this.#put('topic', record);
   }
+  mergeTopic(record, existingOnly = false) {
+    return this.#merge('topic', record.name, record, existingOnly);
+  }
   removeTopic(name) {
     return this.#exec(['topic', 'subscription', 'message', 'dellog'], 'readwrite', trx => {
       trx.objectStore('topic').delete(this.#keyRange.only(name));
@@ -3147,6 +3168,9 @@ class IndexedDBAdapter {
   }
   putSubscription(record) {
     return this.#put('subscription', record);
+  }
+  mergeSubscription(record) {
+    return this.#merge('subscription', [record.topic, record.uid], record);
   }
   removeSubscription(topic, uid) {
     return this.#delete('subscription', [topic, uid]);
@@ -3296,6 +3320,30 @@ class IndexedDBAdapter {
         records = event.target.result;
       };
     }).then(_ => records);
+  }
+  #merge(source, key, patch, existingOnly) {
+    return this.#exec([source], 'readwrite', trx => {
+      const store = trx.objectStore(source);
+      store.get(key).onsuccess = event => {
+        const current = event.target.result;
+        if (!current) {
+          if (!existingOnly) {
+            store.put(patch);
+          }
+          return;
+        }
+        const merged = {
+          ...current,
+          ...patch
+        };
+        for (const field of ['seq', 'read', 'recv', 'clear']) {
+          if (current[field] > merged[field]) {
+            merged[field] = current[field];
+          }
+        }
+        store.put(merged);
+      };
+    });
   }
   #put(source, record) {
     return this.#exec([source], 'readwrite', trx => {
