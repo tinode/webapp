@@ -7142,11 +7142,18 @@ class Tinode {
       this._cache = {};
       this._login = null;
       this._db.closeDatabase().catch(err => this.logger("Failed to close account cache:", err));
+      if (!this.#indexedDB) {
+        this._db = new _db_js__WEBPACK_IMPORTED_MODULE_5__["default"](this.logger, this.logger, null);
+        this._persist = false;
+      }
     }
     this.#cacheOwner = {
       server,
       uid
     };
+    if (!this.#indexedDB) {
+      return;
+    }
     this._db = new _db_js__WEBPACK_IMPORTED_MODULE_5__["default"](this.logger, this.logger, this.#indexedDB.forAccount(server, uid));
     this.#cacheLoading = null;
     if (this._persist) {
@@ -7566,12 +7573,10 @@ class Tinode {
         this.#session?.close();
         this.#session = (0,_browser_session_js__WEBPACK_IMPORTED_MODULE_1__.claimSession)(account, () => this.#sessionReplaced());
       }
-      if (this.#indexedDB) {
-        try {
-          await this.#selectAccount(server, this._myUID);
-        } catch (err) {
-          this.logger("Failed to load account cache:", err);
-        }
+      try {
+        await this.#selectAccount(server, this._myUID);
+      } catch (err) {
+        this.logger("Failed to load account cache:", err);
       }
       this.#session?.check?.();
       if (this.#disposed || !this._authenticated || this._myUID !== ctrl.params.user) {
@@ -7746,7 +7751,7 @@ class Tinode {
   clearStorage() {
     const persistent = this._persist;
     this._persist = false;
-    if (persistent && !this.#disposed && (this.#cacheOwner || this._db.isReady())) {
+    if (persistent && !this.#disposed && (this.#indexedDB && this.#cacheOwner || this._db.isReady())) {
       return this._db.deleteDatabase();
     }
     return Promise.resolve();
@@ -7757,7 +7762,7 @@ class Tinode {
       return this.#cacheLoading;
     }
     if (!this._db.isReady()) {
-      if (this.#cacheOwner) {
+      if (this.#indexedDB && this.#cacheOwner) {
         return this.#restoreAccount(true);
       }
       return this._db.initDatabase();

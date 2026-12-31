@@ -43,4 +43,25 @@ describe.each(['dev', 'prod'])('bundled SDK (%s)', mode => {
       client.dispose();
     }
   });
+
+  test('switching accounts without storage drops the previous chats', async () => {
+    const client = new Tinode({host: 'example.test', transport: 'ws', storage: null});
+    const login = user => {
+      client._connection.sendText = raw => client._connection.onMessage(JSON.stringify({
+        ctrl: {id: JSON.parse(raw).login.id, code: 200, params: {user}}
+      }));
+      return client.loginToken('test');
+    };
+    try {
+      await login('usrA');
+      const old = client.getTopic('grpPrivate');
+      old.publishDraft(old.createMessage('private A'), new Promise(() => {}));
+      client._connection.onDisconnect(new Error('offline'));
+      await login('usrB');
+      expect(client.isTopicCached('grpPrivate')).toBe(false);
+      expect(client.getTopic('grpPrivate').messageCount()).toBe(0);
+    } finally {
+      client.dispose();
+    }
+  });
 });
